@@ -2,6 +2,9 @@ import { Resend } from "resend";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
+// foragenutrition.app isn't live yet, so links must not be hardcoded to it.
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://foragenutrition.vercel.app";
+
 export async function POST(req: NextRequest) {
   try {
     const apiKey = process.env.RESEND_API_KEY;
@@ -110,7 +113,7 @@ function welcomeEmailHtml(firstName: string): string {
               <table width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td align="center">
-                    <a href="https://foragenutrition.app/dashboard"
+                    <a href="${SITE_URL}/dashboard"
                        style="display:inline-block;background:#2f9e44;color:#000000;font-size:15px;font-weight:700;text-decoration:none;padding:14px 36px;border-radius:12px;letter-spacing:0.5px;">
                       Open Forage →
                     </a>
@@ -126,7 +129,7 @@ function welcomeEmailHtml(firstName: string): string {
             <td align="center" style="padding-top:28px;">
               <p style="margin:0;color:#48484A;font-size:12px;line-height:1.6;">
                 You're receiving this because you just created a Forage account.<br/>
-                <a href="https://foragenutrition.app" style="color:#48484A;">foragenutrition.app</a>
+                <a href="${SITE_URL}" style="color:#48484A;">${SITE_URL.replace(/^https?:\/\//, "")}</a>
               </p>
             </td>
           </tr>

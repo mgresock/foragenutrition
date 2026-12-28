@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
       from: "Forage <hello@foragenutrition.app>",
       to: email,
       subject: "Reset your Forage password",
-      html: resetEmailHtml(firstName, resetLink),
+      html: resetEmailHtml(firstName, resetLink, origin),
     });
 
     if (sendError) {
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-function resetEmailHtml(firstName: string, resetLink: string): string {
+function resetEmailHtml(firstName: string, resetLink: string, siteUrl: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -182,7 +182,7 @@ function resetEmailHtml(firstName: string, resetLink: string): string {
             <td align="center" style="padding-top:28px;">
               <p style="margin:0;color:#48484A;font-size:12px;line-height:1.6;">
                 You're receiving this because a password reset was requested for your Forage account.<br/>
-                <a href="https://foragenutrition.app" style="color:#48484A;">foragenutrition.app</a>
+                <a href="${siteUrl}" style="color:#48484A;">${siteUrl.replace(/^https?:\/\//, "")}</a>
               </p>
             </td>
           </tr>

@@ -3,8 +3,16 @@
 ## IMPORTANT: On Context Compaction
 When this conversation is compacted, **always update this CLAUDE.md file first** with any new routes, components, architecture decisions, security changes, common gotchas, or env vars discovered during the session. This file is the authoritative project memory — keep it current.
 
+**Every change, however small, also gets a Change Log entry (below) in the same commit.**
+
 ## App Overview
 **Forage** — a full-stack gym-focused nutrition + grocery savings app. Helps users eat better, save money on groceries, and sync health data from wearables. Target audience: gym-goers building muscle.
+
+## Live URL
+- **The only working site is `https://foragenutrition.vercel.app`.** `foragenutrition.app` does NOT work yet (as of 2026-12-28). Never hardcode it in links; use `NEXT_PUBLIC_SITE_URL`, falling back to the vercel.app URL.
+- Until the domain works, `NEXT_PUBLIC_SITE_URL` in Vercel must be `https://foragenutrition.vercel.app` (password reset links, welcome email and Stripe redirects all use it).
+- Emails are still sent *from* `hello@foragenutrition.app` (`send-welcome`, `forgot-password`). Resend only sends from a domain verified in its dashboard, so check that before relying on email.
+- When the domain goes live: update `NEXT_PUBLIC_SITE_URL`, the Supabase Auth Site URL + redirect URLs, the Stripe webhook URL, then this section.
 
 ## Tech Stack
 - **Next.js 15.5** (keep patched; `package.json` overrides Next's nested `postcss`) — App Router, TypeScript, `"use client"` where needed
@@ -134,14 +142,15 @@ Key policies:
 /dashboard/settings/goals       Nutrition goals, meals per week
 /dashboard/settings/grocery     Budget, ZIP code
 /dashboard/settings/supplements Daily supplement stack management
-/dashboard/settings/whoop       Whoop connect/disconnect
+/dashboard/settings/whoop       Whoop "coming soon" placeholder
 ```
 
 ### API Routes
 ```
 POST /api/analyze-food          Food analysis → macros + vitamins (Haiku)
 POST /api/grocery-ai            Claude grocery list + chat (Haiku)
-POST /api/scan-receipt          Receipt vision parse (Opus 4.8) — Pro only
+POST /api/scan-receipt          Receipt vision parse (Opus 4.8) — Pro only; JPEG/PNG/WebP/GIF, 10 MB max
+POST /api/send-welcome          Welcome email via Resend
 GET  /api/food-search           Open Food Facts lookup — ?q=<text> search OR ?barcode=<digits> scan; auth-gated, normalized to macro shape
 GET  /api/nearby-stores         Overpass API store finder — parallel Promise.any() across 5 mirrors
 GET  /api/nearby-restaurants    Overpass API restaurant finder by ZIP (healthTag classification)
@@ -152,9 +161,6 @@ GET  /api/geocode               ZIP→lat/lng or lat/lng→city via Nominatim (a
 GET  /api/friends/progress      Friend circle daily progress (adminSupabase)
 POST /api/stripe/checkout       Create Stripe Checkout session → returns { url }
 POST /api/stripe/webhook        Stripe webhook handler → updates subscription_tier in profiles
-GET  /api/whoop/auth            Start Whoop OAuth
-GET  /api/whoop/callback        Whoop OAuth callback → store tokens
-GET  /api/whoop/data            Fetch latest Whoop recovery/sleep/strain
 GET  /api/icon/[size]           Dynamic PNG icon generation (192, 512)
 ```
 
@@ -266,7 +272,7 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
   5. Email link → `auth/callback?token_hash=…&type=recovery&next=/auth/update-password` → callback runs `verifyOtp` → `/auth/update-password` page. **Never email `action_link`**: admin links use the implicit flow (session in the URL hash), which the server callback can't see and the PKCE client rejects
   6. `/auth/update-password` calls `supabase.auth.updateUser({ password })`
 - **Supabase redirect URL fix**: always set `redirectTo: process.env.NEXT_PUBLIC_SITE_URL + "/auth/callback"` — never use `req.url` (would use wrong Vercel preview URL)
-- `src/app/auth/callback/route.ts` — handles PKCE code exchange; if `next` param present, redirects there after exchange
+- `src/app/auth/callback/route.ts` — handles PKCE code exchange (`code`) and email token hashes (`token_hash` + `type` → `verifyOtp`); then redirects to `next`, which is restricted to the same origin (no open redirects)
 
 ## Calorie Tracker — Meal Builder (`/dashboard/calories` → "🧩 Build" tab)
 - Craft a multi-part meal: add each food with an amount, enter macros manually OR press "✨ Estimate macros with AI" (reuses `/api/analyze-food` describe mode — counts against AI quota, per component).
@@ -295,7 +301,7 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - **Water tracking** — logs to `water_logs`, goal 2500ml, quick-add 250/500/750ml buttons + manual ml input field; water goal auto-increases based on active supplements (e.g. +500ml for Creatine)
 - **Vitamins & Minerals** — 7 vitamins from `nutrition_meta`; shown when AI-analyzed meals exist OR supplements contribute vitamins; two-tone bars (solid = food, faded = supplement); `supplementVitaminBoost` computed from `getSupplementEffect`
 - **Supplements reminder** — compact pill badges of active supplements with note tip cards below (links to /settings/supplements); notes sourced from `supplementEffects.ts`
-- **Whoop widget** — recovery, HRV, resting HR, sleep, strain
+- **Whoop widget** (not built) — recovery, HRV, resting HR, sleep, strain
 - **AI Coach** — 24h cached insights (requires 3+ days of logs)
 
 ## Overpass Store/Restaurant Finder
@@ -328,7 +334,8 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - `public/manifest.webmanifest` — icons point to `/api/icon/192` and `/api/icon/512`
 - `start_url: "/dashboard"`, `display: "standalone"`
 
-## Whoop Integration
+## Whoop Integration (NOT BUILT)
+**Status 2026-12-28:** the repo has only a "coming soon" page (`settings/whoop/page.tsx`): no `/api/whoop/*` routes and no dashboard widget. The notes below are the intended design:
 - OAuth2 flow: user.id passed as `state` param
 - `adminSupabase` used in callback and data routes
 - Token auto-refresh in `/api/whoop/data`
@@ -369,6 +376,49 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 27. **Stripe webhook must return 500 on DB errors** so Stripe retries. Account deletion cancels Stripe subscriptions first; checkout allows one trial per customer.
 28. **`increment_ai_usage` is service-role only** — keep the `REVOKE EXECUTE` in `db/feature-tables.sql`.
 
+## Change Log
+Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2026-12-28 — Email links and docs
+- `send-welcome` and `forgot-password`: links in the emails were hardcoded to `foragenutrition.app` (not live). They now use `NEXT_PUBLIC_SITE_URL`, with vercel.app as the welcome email's fallback.
+- `CLAUDE.md`: added Live URL and this Change Log; corrected the Whoop, Branches and manual setup notes.
+
+### 2026-12-28 — Bug, billing and security pass (PR #1, merged and deployed)
+**Signup and auth**
+- `onboarding/profile/page.tsx`: removed the write of body stats to `profiles` (columns don't exist), which blocked every signup at step 1. Now writes only `onboarding`, including `goals: [primaryGoal]`.
+- `forgot-password` + `auth/callback`: reset emails carry a `token_hash` that the callback verifies; the old `action_link` never worked with PKCE. `next` is limited to the same origin.
+
+**Billing**
+- `stripe/webhook`: a failed profile update now throws → 500 → Stripe retries. It used to return 200 and lose the event.
+- `stripe/checkout`: one 7-day trial per customer. Anyone with a live subscription (active, trialing, past_due, unpaid, paused) is sent to the billing portal instead of buying a second one.
+- `account/delete`: cancels Stripe subscriptions first. If that fails it returns 502 and deletes nothing, so nobody is billed after deletion.
+
+**AI features**
+- `analyze-food`: photo type and size (7 MB max) are checked before AI quota is charged.
+- `scan-receipt`: `max_tokens` 1024 → 4096 (long receipts were cut off); HEIC/HEIF removed (the Claude API doesn't accept it), GIF added.
+- `daily-suggestions`: averages are per logged day (were per meal); log limit 50 → 300; `max_tokens` 1200 → 2500.
+- `src/lib/cache.ts`: cache keys use a sha256 of the full text, so different inputs can't share a cached answer.
+
+**Photos and receipts**
+- New `src/lib/image.ts` (`shrinkImage`): photos are shrunk in the browser before upload on the calories and receipts pages.
+- `dashboard/receipts/page.tsx`: a failed scan shows an error (`scanError`) and no longer saves a blank receipt.
+
+**Other fixes**
+- `food-search`: when only salt is listed, sodium = salt / 2.5 (salt was being reported as sodium).
+- `push/send`: `VAPID_SUBJECT` works with or without `mailto:`.
+- `middleware.ts`: if Upstash is unreachable the rate limiter lets requests through instead of taking the site down.
+
+**Security**
+- New `src/lib/safeFetch.ts` (`fetchPublicUrl`), used by `recipe-import`: blocks private/internal addresses (SSRF).
+- `db/security-hardening.sql`: revokes INSERT as well as UPDATE on `profiles` from the browser roles, so nobody can create their own row as Pro.
+- `db/feature-tables.sql`: `increment_ai_usage` has `search_path = ''` and only `service_role` can execute it, so users can't reset their AI quota.
+- ⚠️ Both SQL files must be run by hand in Supabase; merging doesn't apply them (see "Standing manual setup").
+
+**Dependencies**
+- `next` + `eslint-config-next` 15.3.9 → ^15.5.31, `@sentry/nextjs` → ^10.78.2, `overrides.next.postcss`, `npm audit fix`. 5 moderate advisories remain in Sentry's build tooling (need a major Sentry upgrade).
+
+**Tested:** all 7 E2E tests and signup step 1 passed on this code against live Supabase; account deletion was checked on the previous live version (test user had no subscription). **Not tested:** real Stripe events, trial limit, subscription cancelling, AI routes, photo shrinking, real reset emails, the SQL changes.
+
 ## Auth & Password Security
 - **Passwords are never stored in app tables.** All auth goes through Supabase Auth, which bcrypt-hashes credentials into the internal `auth.users` table. No `profiles`/`onboarding` column holds a password.
 - Sign up: `supabase.auth.signUp` · Sign in: `supabase.auth.signInWithPassword` · Reset: `supabase.auth.updateUser({ password })` (client) + `adminSupabase.auth.admin.generateLink({ type: "recovery" })` (server, `forgot-password` route emails the link via Resend).
@@ -386,10 +436,12 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - `e2e/auth.spec.ts` covers auth-page render, sign-up toggle, and password-mismatch validation (no credentials needed). A real-login test runs only when `E2E_TEST_EMAIL` + `E2E_TEST_PASSWORD` are set (dedicated confirmed test account — never a real user), otherwise skips.
 - Adding Playwright does NOT affect the Next.js build/runtime — `e2e/` and the config are test-only.
 - `e2e/meal-builder.spec.ts` (gated) covers: build→save→reopen→edit, Search/backdating render, Macro Calc render. Helper `scripts/run-e2e-temp-user.mjs` creates a confirmed throwaway user via service role, runs the suite with creds, then deletes it.
+- **Without the service role key** (e.g. a cloud session): live Supabase requires email confirmation, so either sign up with an address whose inbox you can read, or add a user in the Supabase dashboard with Auto Confirm ticked. Delete the account afterwards.
 - **GOTCHA: clean `.next` before running E2E if you just ran `next build`.** The production `.next` collides with the `next dev` the test harness starts → the authed login tests time out (looks like a regression, isn't). `rm -rf .next` first. Also kill stray `node` dev servers (`reuseExistingServer` reuses a hung one on :3000).
 - **Cold-compile timeouts ≠ regressions.** With a clean `.next`, parallel workers each cold-compile a heavy route on first hit; before the timeout bump this exceeded 30s and failed the calories/macros specs intermittently. `playwright.config.ts` now sets `timeout: 60_000` + `navigationTimeout: 60_000`. If a heavy spec still flakes, warm the route first (`curl` it against a running `npm run dev`) — a single `goto` always works; only the 7-way cold stampede is slow.
 
 ## Branches
+- **2026-12-28: `master` is behind `main`** (PR #1 was merged straight to `main`; `master` has nothing extra). Before committing on `master`, bring it up to date: `git fetch origin && git merge --ff-only origin/main`.
 - **`main` and `master` are unified** — same commit, kept in lockstep. Workflow each commit: commit on `master` (main project root) → `git push origin master:master` AND `git push origin master:main` → `git -C .claude/worktrees/<id> reset --hard origin/main`. Vercel deploys `main`. Confirm with `git rev-parse origin/main origin/master` (must match).
 
 ## Query Performance
@@ -443,7 +495,8 @@ USDA_FDC_API_KEY          (food-search USDA fallback — optional; falls back to
 - Tuned for a health app: `tracesSampleRate: 0.2`, **`sendDefaultPii: false`** (don't send user PII to a third party).
 - Build "Compiled with warnings" (source-map step) is normal without the auth token.
 
-## Standing manual setup (NOT yet applied — code is ready)
+## Standing manual setup (code is ready)
+Status 2026-12-28: `weight_logs`, `meal_templates`, `push_subscriptions` and `onboarding.daily_calorie_target` exist on live, so an older `feature-tables.sql` was at least partly run. `security-hardening.sql` and `feature-tables.sql` changed in PR #1 and need (re-)running. Update this line once done.
 1. Supabase SQL, in order: `db/security-hardening.sql` (own-row reads + locked billing cols), `db/performance-indexes.sql`, `db/feature-tables.sql` (adaptive targets, weight_logs, foods, `increment_ai_usage` RPC).
 2. Vercel env: `UPSTASH_REDIS_REST_URL/TOKEN`, `CRON_SECRET`, optional `USDA_FDC_API_KEY`, Sentry `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT`.
 
