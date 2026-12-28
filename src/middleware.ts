@@ -19,8 +19,14 @@ export async function middleware(request: NextRequest) {
   const limiter = isWebhook ? null : isApi ? apiLimiter : pageLimiter;
   if (limiter) {
     const ip = clientIp(request);
-    const { success, limit, remaining, reset } = await limiter.limit(ip);
-    if (!success) {
+    // Fail open: if Redis is down or was archived, serve the site unthrottled
+    // rather than returning a 500 for every request.
+    const result = await limiter.limit(ip).catch((err) => {
+      console.error("Rate limiter unavailable:", err);
+      return null;
+    });
+    if (result && !result.success) {
+      const { limit, remaining, reset } = result;
       const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
       return new NextResponse(
         JSON.stringify({ error: "Too many requests. Slow down and try again shortly." }),

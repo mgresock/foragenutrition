@@ -6,6 +6,9 @@ import { cacheGet, cacheSet, cacheKey } from "@/lib/cache";
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
+const MAX_IMAGE_BYTES = 7 * 1024 * 1024; // base64 adds ~33%; keeps us under the API's image limit
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
 // Tool schema — Claude fills typed parameters instead of generating free-form JSON.
 // This is far more consistent than text generation for numeric values.
 const NUTRITION_TOOL: Anthropic.Tool = {
@@ -154,14 +157,20 @@ Set confidence based on how specific the description was.`;
       return NextResponse.json(input);
     }
 
-    // IMAGE mode requires quota (images aren't cached — each photo is unique)
-    const imgAccess = await checkAiAccess(user.id, user.email ?? "");
-    if (!imgAccess.allowed) return quotaError();
-
-    // IMAGE mode
+    // IMAGE mode — validate before charging quota
     const formData = await req.formData();
     const file = formData.get("image") as File | null;
     if (!file) return NextResponse.json({ error: "No image provided" }, { status: 400 });
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      return NextResponse.json({ error: "Invalid file type. Upload a JPEG, PNG, WebP, or GIF image." }, { status: 400 });
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      return NextResponse.json({ error: "Image too large. Maximum size is 7 MB." }, { status: 400 });
+    }
+
+    // Images aren't cached — each photo is unique, so every one uses quota
+    const imgAccess = await checkAiAccess(user.id, user.email ?? "");
+    if (!imgAccess.allowed) return quotaError();
 
     const bytes = await file.arrayBuffer();
     const base64 = Buffer.from(bytes).toString("base64");

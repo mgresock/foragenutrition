@@ -7,7 +7,7 @@ When this conversation is compacted, **always update this CLAUDE.md file first**
 **Forage** — a full-stack gym-focused nutrition + grocery savings app. Helps users eat better, save money on groceries, and sync health data from wearables. Target audience: gym-goers building muscle.
 
 ## Tech Stack
-- **Next.js 15** — App Router, TypeScript, `"use client"` where needed
+- **Next.js 15.5** (keep patched; `package.json` overrides Next's nested `postcss`) — App Router, TypeScript, `"use client"` where needed
 - **Supabase** — PostgreSQL, Row Level Security (RLS), Auth (Google OAuth + email/password), Storage (avatars, food-photos)
 - **Anthropic Claude API** — `claude-haiku-4-5-20251001` for text features; `claude-opus-4-8` for vision (image food analysis, receipt scan)
 - **OpenStreetMap Overpass API** — free, no-key local store + restaurant discovery by lat/lng radius (5 mirror endpoints tried in parallel via `Promise.any()`)
@@ -263,7 +263,7 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
   2. Client POSTs to `/api/forgot-password`
   3. Route uses `adminSupabase.auth.admin.generateLink({ type: "recovery", email })` — verifies account exists AND gets reset URL
   4. If no account → 404 (don't send email); if found → send via Resend
-  5. Email link → `auth/callback?next=/auth/update-password` → `/auth/update-password` page
+  5. Email link → `auth/callback?token_hash=…&type=recovery&next=/auth/update-password` → callback runs `verifyOtp` → `/auth/update-password` page. **Never email `action_link`**: admin links use the implicit flow (session in the URL hash), which the server callback can't see and the PKCE client rejects
   6. `/auth/update-password` calls `supabase.auth.updateUser({ password })`
 - **Supabase redirect URL fix**: always set `redirectTo: process.env.NEXT_PUBLIC_SITE_URL + "/auth/callback"` — never use `req.url` (would use wrong Vercel preview URL)
 - `src/app/auth/callback/route.ts` — handles PKCE code exchange; if `next` param present, redirects there after exchange
@@ -361,6 +361,13 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 20. **Password reset redirect** — `generateLink` must use `redirectTo: NEXT_PUBLIC_SITE_URL + "/auth/callback"` not `req.url` (wrong Vercel preview URL).
 21. **In-memory rate limiting fails on Vercel** — serverless is stateless, so `Map`-based limiters don't work across instances. Use Upstash Redis (`src/lib/ratelimit.ts`). Limiters are null/no-op when Upstash env vars are absent, so local dev works without credentials.
 22. **Never instantiate SDK clients at module top-level if their key may be missing** — `new Resend(process.env.RESEND_API_KEY)` at module scope throws during `next build` page-data collection when the env var isn't set, breaking the whole build. Construct inside the handler after guarding the key (see `forgot-password`/`send-welcome` routes). Stripe uses the lazy `getStripe()` getter in `src/lib/stripe.ts` for the same reason.
+
+23. **Onboarding must not write body stats to `profiles`** — those columns don't exist; the error blocked every signup at step 1. Write to `onboarding` only.
+24. **Rate limiter fails open** — an unreachable/archived Upstash DB must not 500 the whole site (`middleware.ts` catches it).
+25. **User-supplied URLs go through `fetchPublicUrl`** (`src/lib/safeFetch.ts`) — blocks private IPs and re-checks redirects.
+26. **Photos go through `shrinkImage`** (`src/lib/image.ts`) before upload — Vercel rejects bodies over 4.5 MB.
+27. **Stripe webhook must return 500 on DB errors** so Stripe retries. Account deletion cancels Stripe subscriptions first; checkout allows one trial per customer.
+28. **`increment_ai_usage` is service-role only** — keep the `REVOKE EXECUTE` in `db/feature-tables.sql`.
 
 ## Auth & Password Security
 - **Passwords are never stored in app tables.** All auth goes through Supabase Auth, which bcrypt-hashes credentials into the internal `auth.users` table. No `profiles`/`onboarding` column holds a password.

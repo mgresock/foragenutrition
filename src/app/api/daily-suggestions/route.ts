@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
         .eq("user_id", user.id)
         .gte("logged_at", sevenDaysAgo.toISOString())
         .order("logged_at", { ascending: false })
-        .limit(50),
+        .limit(300),
       supabase
         .from("onboarding")
         .select("goals, weight_kg, weekly_budget")
@@ -44,11 +44,13 @@ export async function POST(req: NextRequest) {
     ]);
 
     const safeLogs = logs ?? [];
+    // Average per logged day, not per meal
+    const loggedDays = Math.max(new Set(safeLogs.map((l) => String(l.logged_at).split("T")[0])).size, 1);
     const avgCals = safeLogs.length
-      ? Math.round(safeLogs.reduce((s, l) => s + (l.calories ?? 0), 0) / Math.max(safeLogs.length, 1))
+      ? Math.round(safeLogs.reduce((s, l) => s + (l.calories ?? 0), 0) / loggedDays)
       : 0;
     const avgProtein = safeLogs.length
-      ? Math.round(safeLogs.reduce((s, l) => s + (l.protein_g ?? 0), 0) / Math.max(safeLogs.length, 1))
+      ? Math.round(safeLogs.reduce((s, l) => s + (l.protein_g ?? 0), 0) / loggedDays)
       : 0;
 
     const budget = profile?.weekly_budget ?? null;
@@ -105,7 +107,7 @@ Rules for meals (4 total):
 
     const response = await client.messages.create({
       model: "claude-haiku-4-5-20251001",
-      max_tokens: 1200,
+      max_tokens: 2500,
       system: "You are a nutrition coach. Reply with valid JSON only. No markdown, no code blocks.",
       messages: [{ role: "user", content: prompt }],
     });

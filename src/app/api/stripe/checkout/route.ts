@@ -33,13 +33,25 @@ export async function POST(req: NextRequest) {
 
     // Use configured site URL — never trust the Origin request header (spoofable)
     const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+
+    // One trial per customer, and never a second concurrent subscription.
+    const { data: subs } = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100 });
+    if (subs.some((s) => ["active", "trialing", "past_due", "unpaid", "paused"].includes(s.status))) {
+      const portal = await stripe.billingPortal.sessions.create({
+        customer: customerId,
+        return_url: `${origin}/dashboard/settings/billing`,
+      });
+      return NextResponse.json({ url: portal.url });
+    }
+    const trialEligible = subs.every((s) => s.status === "incomplete_expired" || s.status === "incomplete");
+
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
       success_url: `${origin}/dashboard/settings/billing?success=true`,
       cancel_url: `${origin}/dashboard/settings/billing?canceled=true`,
-      ...(trial && { subscription_data: { trial_period_days: 7 } }),
+      ...(trial && trialEligible && { subscription_data: { trial_period_days: 7 } }),
     });
 
     return NextResponse.json({ url: session.url });

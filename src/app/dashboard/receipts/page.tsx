@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { shrinkImage } from "@/lib/image";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
 import { Icon } from "@/components/ui/Icon";
 import Link from "next/link";
@@ -21,6 +22,7 @@ export default function ReceiptsPage() {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [selected, setSelected] = useState<Receipt | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState("");
   const [userTier, setUserTier] = useState<"free" | "pro">("free");
   const [userEmail, setUserEmail] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -46,6 +48,7 @@ export default function ReceiptsPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setScanning(true);
+    setScanError("");
 
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setScanning(false); return; }
@@ -57,9 +60,15 @@ export default function ReceiptsPage() {
 
     // Call AI to parse receipt
     const formData = new FormData();
-    formData.append("image", file);
-    const res = await fetch("/api/scan-receipt", { method: "POST", body: formData });
-    const parsed = await res.json();
+    formData.append("image", await shrinkImage(file));
+    const res = await fetch("/api/scan-receipt", { method: "POST", body: formData }).catch(() => null);
+    const parsed = await res?.json().catch(() => null);
+    if (!res?.ok || !parsed) {
+      // Don't save a blank "$0 Unknown Store" receipt when the scan failed
+      setScanError(parsed?.error || "Couldn't read that receipt. Try again with a clearer photo.");
+      setScanning(false);
+      return;
+    }
 
     // Save receipt to DB
     const { data: newReceipt, error } = await supabase.from("receipts").insert({
@@ -97,6 +106,7 @@ export default function ReceiptsPage() {
       <div className="mb-8">
         <h1 className="font-display font-black text-3xl text-text-primary">Receipt Tracker</h1>
         <p className="text-text-secondary mt-1">Scan receipts for spending insights and AI nutrition analysis.</p>
+        {scanError && <p role="alert" className="text-red-400 text-sm mt-3">{scanError}</p>}
       </div>
 
       <div className="grid grid-cols-3 gap-3 mb-6">

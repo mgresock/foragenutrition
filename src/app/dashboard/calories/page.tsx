@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { shrinkImage } from "@/lib/image";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
 import { FoodSearchTab, type FoodLogEntry } from "@/components/calories/FoodSearchTab";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -815,7 +816,7 @@ export default function CaloriesPage() {
     setDescribeSource("ai_photo");
     try {
       const formData = new FormData();
-      formData.append("image", file);
+      formData.append("image", await shrinkImage(file));
       const res = await fetch("/api/analyze-food", { method: "POST", body: formData });
       const data = await res.json();
       if (data.error || !data.calories) { setAiError("Couldn't analyze the photo — try the Describe tab instead."); }
