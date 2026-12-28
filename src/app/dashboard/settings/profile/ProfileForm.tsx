@@ -1,4 +1,6 @@
 "use client";
+import {shrinkImage} from "@/lib/image";
+import {resetTargets} from "@/lib/nutrition";
 
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -72,9 +74,12 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
     setAvatarUploading(true);
     setError("");
 
-    const ext = file.name.split(".").pop();
-    const path = `${userId}/avatar.${ext}`;
-    const { error: upErr } = await supabase.storage.from("avatars").upload(path, file, { upsert: true });
+    const image=await shrinkImage(file).catch(()=>file);
+    if(!["image/jpeg","image/webp","image/png","image/gif"].includes(image.type)||image.size>5242880) {
+      setError("Use a JPEG, PNG, WebP or GIF up to 5 MB.");setAvatarUploading(false);return;
+    }
+    const path = userId+"/avatar."+image.type.split("/")[1];
+    const {error:upErr} = await supabase.storage.from("avatars").upload(path,image,{upsert:true});
     if (upErr) { setError("Avatar upload failed: " + upErr.message); setAvatarUploading(false); return; }
 
     const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(path);
@@ -82,7 +87,7 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
 
     const { error: profErr } = await supabase.from("profiles").update({ avatar_url: publicUrl }).eq("id", userId);
     if (profErr) { setError("Profile update failed: " + profErr.message); }
-    else { setAvatarUrl(publicUrl); }
+    else { setAvatarUrl(publicUrl); router.refresh(); }
     setAvatarUploading(false);
   };
 
@@ -92,12 +97,13 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
     setSaved(false);
 
     if (displayName.trim()) {
-      await supabase.from("profiles").update({ display_name: displayName.trim() }).eq("id", userId);
+      const {error}=await supabase.from("profiles").update({display_name:displayName.trim()}).eq("id",userId).select("id").single();
+      if(error){setError("Could not save your name.");setLoading(false);return;}
     }
 
     const { error: obErr } = await supabase.from("onboarding").upsert({
       user_id: userId,
-      age: parseInt(age),
+      ...resetTargets, age: parseInt(age),
       sex,
       height_cm: toHeightCm(),
       weight_kg: toWeightKg(),
@@ -106,6 +112,8 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
     }, { onConflict: "user_id" });
 
     if (obErr) { setError(obErr.message); setLoading(false); return; }
+    const response=await fetch("/api/recompute-targets",{method:"POST"}).catch(()=>null);
+    if(!response?.ok){setError("Changes saved. Retry to refresh your targets.");setLoading(false);return;}
     setSaved(true);
     setLoading(false);
     router.refresh();
@@ -124,7 +132,7 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
       <div className="space-y-5">
         {/* Avatar upload */}
         <div className="flex items-center gap-5 p-4 bg-card border border-border rounded-2xl">
-          <button onClick={() => fileInputRef.current?.click()} className="relative flex-shrink-0 group">
+          <button aria-label="Upload profile photo" disabled={avatarUploading} onClick={() => fileInputRef.current?.click()} className="relative flex-shrink-0 group">
             <UserAvatar src={avatarUrl} size={80} className="ring-4 ring-border group-hover:ring-lime/30 transition-all" />
             <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
               <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 20 20">
@@ -140,7 +148,7 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
           </button>
           <div>
             <div className="text-text-primary font-medium text-sm">Profile Photo</div>
-            <div className="text-text-muted text-xs mt-0.5">Click to upload a new photo</div>
+            <div className="text-text-muted text-xs mt-0.5">Anyone with the photo link can view it.</div>
             <button onClick={() => fileInputRef.current?.click()} className="mt-2 text-xs text-lime hover:underline">Change photo</button>
           </div>
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />

@@ -34,7 +34,7 @@ async function recomputeForUser(ob: Row): Promise<{ userId: string; calories: nu
       .order("logged_at", { ascending: true }).limit(60);
     if (wlogs && wlogs.length) {
       trend = weeklyTrend(wlogs as { logged_at: string; weight_kg: number }[]);
-      currentWeight = Number(wlogs[wlogs.length - 1].weight_kg);
+      if(!currentWeight || +new Date(wlogs[wlogs.length-1].logged_at) > +new Date(String(ob.updated_at))) currentWeight = Number(wlogs[wlogs.length - 1].weight_kg);
     }
   } catch { /* weight_logs not migrated yet — fall back to onboarding weight */ }
 
@@ -45,13 +45,14 @@ async function recomputeForUser(ob: Row): Promise<{ userId: string; calories: nu
   const calories = adaptiveCalories(base, trend);
   const macros = macrosForCalories(calories, currentWeight ?? (ob.weight_kg as number) ?? 80, base.goal);
 
-  await adminSupabase.from("onboarding").update({
+  const {error} = await adminSupabase.from("onboarding").update({
     daily_calorie_target: calories,
     protein_target: macros.protein_g,
     carbs_target: macros.carbs_g,
     fat_target: macros.fat_g,
     targets_updated_at: new Date().toISOString(),
-  }).eq("user_id", userId);
+  }).eq("user_id", userId).select("id").single();
+  if(error) throw error;
 
   return { userId, calories, trend };
 }
@@ -61,13 +62,14 @@ export async function GET(req: NextRequest) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const { data: rows } = await adminSupabase
+  const { data: rows,error } = await adminSupabase
     .from("onboarding").select("*").not("weight_kg", "is", null).limit(5000);
+  if(error) return NextResponse.json({error:"Profiles unavailable"},{status:503});
   let count = 0;
   for (const ob of (rows ?? []) as Row[]) {
     try { await recomputeForUser(ob); count++; } catch { /* skip a bad row */ }
   }
-  return NextResponse.json({ recomputed: count });
+  return NextResponse.json({ recomputed: count, failed:(rows??[]).length-count },{status:rows?.length===count?200:503});
 }
 
 export async function POST() {

@@ -1,4 +1,5 @@
 "use client";
+import {clearInsights} from "@/lib/insight-cache";
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -6,11 +7,12 @@ import { createClient } from "@/lib/supabase/client";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
 const SETTINGS: { label: string; desc: string; href: string; badge?: string; icon: IconName; tint: string }[] = [
-  { label: "Plan & Billing", desc: "Upgrade to Pro · manage subscription", href: "/dashboard/settings/billing", badge: "Upgrade", icon: "billing", tint: "#FF9F0A" },
-  { label: "Profile & Body Stats", desc: "Age, height, weight, biological sex", href: "/dashboard/settings/profile", icon: "user", tint: "#2f9e44" },
+  { label: "Plan & Billing", desc: "Compare plans and manage subscriptions", href: "/dashboard/settings/billing", icon: "billing", tint: "#FF9F0A" },
+  { label: "Profile & Body Stats", desc: "Age, height, weight, biological sex", href: "/dashboard/settings/profile", icon: "user", tint: "#c1f56c" },
   { label: "Nutrition Goals", desc: "Goals and meals per week", href: "/dashboard/settings/goals", icon: "target", tint: "#32ADE6" },
   { label: "Grocery Preferences", desc: "Budget and ZIP code", href: "/dashboard/settings/grocery", icon: "cart", tint: "#a78bfa" },
-  { label: "Supplements", desc: "Your daily supplement stack", href: "/dashboard/settings/supplements", icon: "pill", tint: "#2f9e44" },
+  { label: "Supplements", desc: "Your daily supplement stack", href: "/dashboard/settings/supplements", icon: "pill", tint: "#c1f56c" },
+  { label: "Data & Privacy", desc: "Reminders, account export and deletion", href: "/dashboard/settings/account", icon: "lock", tint: "#a3cfef" },
 ];
 
 export default function SettingsPage() {
@@ -18,6 +20,7 @@ export default function SettingsPage() {
   const supabase = createClient();
 
   const handleSignOut = async () => {
+    clearInsights();
     await supabase.auth.signOut();
     router.push("/");
   };

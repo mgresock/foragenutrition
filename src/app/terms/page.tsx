@@ -17,7 +17,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="font-display font-bold text-text-primary text-lg mb-3">1. Acceptance of Terms</h2>
-            <p>By creating an account or using Forage ("the Service," "we," "us," or "our"), you agree to be bound by these Terms of Service. If you do not agree to all terms, do not use the Service. We reserve the right to modify these terms at any time. Continued use after changes constitutes acceptance.</p>
+            <p>By creating an account or using Forage (&quot;the Service,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;), you agree to be bound by these Terms of Service. If you do not agree to all terms, do not use the Service. We reserve the right to modify these terms at any time. Continued use after changes constitutes acceptance.</p>
           </section>
 
           <section>
@@ -29,7 +29,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="font-display font-bold text-text-primary text-lg mb-3">3. AI-Generated Content Disclaimer</h2>
-            <p className="mb-3">Forage uses artificial intelligence (powered by Anthropic's Claude) to analyze food photos, generate grocery lists, scan receipts, and provide nutrition estimates. By using these features you acknowledge:</p>
+            <p className="mb-3">Forage uses artificial intelligence (powered by Anthropic&apos;s Claude) to analyze food photos, generate grocery lists, scan receipts, and provide nutrition estimates. By using these features you acknowledge:</p>
             <ul className="list-disc pl-5 space-y-2 mt-2">
               <li>AI food identification and calorie estimates may be inaccurate, incomplete, or incorrect.</li>
               <li>AI-generated grocery lists are suggestions only and may not reflect current local store prices, availability, or product formulations.</li>
@@ -64,7 +64,7 @@ export default function TermsPage() {
               <li>Attempt to reverse engineer, scrape, or exploit the Service or its underlying AI systems.</li>
               <li>Upload content that is illegal, harmful, threatening, obscene, or infringes on third-party rights.</li>
               <li>Use the Service to build a competing product or service.</li>
-              <li>Attempt to gain unauthorized access to our systems, databases, or other users' data.</li>
+              <li>Attempt to gain unauthorized access to our systems, databases, or other users&apos; data.</li>
               <li>Circumvent, disable, or interfere with security features of the Service.</li>
             </ul>
           </section>
@@ -87,7 +87,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="font-display font-bold text-text-primary text-lg mb-3">10. Disclaimer of Warranties</h2>
-            <p>THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, OR NON-INFRINGEMENT. WE DO NOT WARRANT THAT THE SERVICE WILL BE UNINTERRUPTED, ERROR-FREE, OR THAT ANY DEFECTS WILL BE CORRECTED. WE MAKE NO WARRANTY REGARDING THE ACCURACY OF CALORIE COUNTS, MACRO DATA, NUTRITIONAL INFORMATION, OR PRICE ESTIMATES.</p>
+            <p>THE SERVICE IS PROVIDED &quot;AS IS&quot; AND &quot;AS AVAILABLE&quot; WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, OR NON-INFRINGEMENT. WE DO NOT WARRANT THAT THE SERVICE WILL BE UNINTERRUPTED, ERROR-FREE, OR THAT ANY DEFECTS WILL BE CORRECTED. WE MAKE NO WARRANTY REGARDING THE ACCURACY OF CALORIE COUNTS, MACRO DATA, NUTRITIONAL INFORMATION, OR PRICE ESTIMATES.</p>
           </section>
 
           <section>

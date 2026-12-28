@@ -83,7 +83,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     if (rateLimitSeconds <= 0) { if (error.startsWith("Too many")) setError(""); return; }
     const t = setTimeout(() => setRateLimitSeconds((s) => s - 1), 1000);
     return () => clearTimeout(t);
-  }, [rateLimitSeconds]);
+  }, [error,rateLimitSeconds]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

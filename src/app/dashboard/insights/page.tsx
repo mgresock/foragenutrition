@@ -1,4 +1,5 @@
 "use client";
+import {day} from "@/lib/day";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -58,7 +59,7 @@ export default function InsightsPage() {
       // bucket by day
       const byDay = new Map<string, { cals: number; protein: number; meals: number }>();
       for (const l of logs ?? []) {
-        const d = l.logged_at.split("T")[0];
+        const d = day(l.logged_at);
         const cur = byDay.get(d) ?? { cals: 0, protein: 0, meals: 0 };
         cur.cals += l.calories ?? 0; cur.protein += l.protein_g ?? 0; cur.meals += 1;
         byDay.set(d, cur);
@@ -76,7 +77,7 @@ export default function InsightsPage() {
       let streak = 0;
       for (let i = 0; i < 365; i++) {
         const dd = new Date(); dd.setDate(dd.getDate() - i);
-        if (dateSet.has(dd.toISOString().split("T")[0])) streak++; else break;
+        if (dateSet.has(day(dd))) streak++; else break;
       }
 
       setStats({

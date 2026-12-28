@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback,useEffect, useState, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
@@ -276,7 +276,7 @@ function EntryDetailModal({ entry, onClose, onDelete, onUpdate }: { entry: MealL
               <input type="datetime-local" value={eWhen} max={toLocalInput(new Date())} onChange={(e) => setEWhen(e.target.value)} className="w-full bg-card border border-border rounded-xl px-4 py-3 text-text-primary text-sm focus:outline-none focus:border-lime/50" />
             </div>
             {meta.components && meta.components.length > 0 && (
-              <p className="text-text-muted text-xs">Note: editing the totals here won't recompute the per-part breakdown.</p>
+              <p className="text-text-muted text-xs">Note: editing the totals here won&apos;t recompute the per-part breakdown.</p>
             )}
             <div className="flex gap-3 pt-1">
               <button onClick={saveEdit} disabled={savingEdit} className="flex-1 bg-lime text-canvas font-display font-bold py-3 rounded-xl text-sm uppercase tracking-wider hover:bg-lime-glow transition-all disabled:opacity-50">{savingEdit ? "Saving…" : "Save Changes"}</button>
@@ -491,7 +491,7 @@ function EntryDetailModal({ entry, onClose, onDelete, onUpdate }: { entry: MealL
         {/* AI notes */}
         {meta.notes && (
           <div className="bg-card border border-border rounded-xl px-4 py-3 mb-3">
-            <p className="text-text-muted text-xs leading-relaxed italic">"{meta.notes}"</p>
+            <p className="text-text-muted text-xs leading-relaxed italic">&quot;{meta.notes}&quot;</p>
           </div>
         )}
 
@@ -641,7 +641,7 @@ function MealGroupModal({ group, onClose, onSelectEntry }: { group: MealGroup; o
 type Tab = "log" | "search" | "camera" | "describe" | "brand" | "build" | "manual";
 
 export default function CaloriesPage() {
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
   const [activeTab, setActiveTab] = useState<Tab>("log");
   const [logs, setLogs] = useState<MealLog[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
@@ -728,7 +728,13 @@ export default function CaloriesPage() {
     },
   });
 
-  const loadLogs = async (date: Date) => {
+  const loadTemplates = useCallback(async (userId: string) => {
+    const { data } = await supabase.from("meal_templates")
+      .select("id, name, calories, protein_g, carbs_g, fat_g, nutrition_meta")
+      .eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
+    if (data) setTemplates(data as MealLog[]);
+  },[supabase]);
+  const loadLogs = useCallback(async (date: Date) => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     const dayStart = new Date(date); dayStart.setHours(0, 0, 0, 0);
@@ -739,28 +745,10 @@ export default function CaloriesPage() {
       .gte("logged_at", dayStart.toISOString()).lte("logged_at", dayEnd.toISOString())
       .order("logged_at", { ascending: false }).limit(100);
     if (data) setLogs(data);
-  };
-
-  const initLoad = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    setUserEmail(user.email ?? "");
-    const { data: profile } = await supabase.from("profiles").select("subscription_tier").eq("id", user.id).single();
-    setUserTier((profile?.subscription_tier as "free" | "pro") ?? "free");
-    loadLogs(selectedDate);
-    loadRecents(user.id);
-    loadTemplates(user.id);
-    // Personalized daily calorie target (for meal-time pacing).
-    const { data: ob } = await supabase.from("onboarding").select("*").eq("user_id", user.id).single();
-    const o = ob as Record<string, unknown> | null;
-    if (o) {
-      const t = computeTargets({ sex: o.sex as string, age: o.age as number, height_cm: o.height_cm as number, weight_kg: o.weight_kg as number, activity: o.activity_level as string, goal: goalFromGoals(o.goals) });
-      setCalorieTarget((o.daily_calorie_target as number) || t.calories);
-    }
-  };
+  },[supabase]);
 
   // Distinct recently-logged foods for one-tap re-logging (last 21 days).
-  const loadRecents = async (userId: string) => {
+  const loadRecents = useCallback(async (userId: string) => {
     const since = new Date(Date.now() - 21 * 86400000).toISOString();
     const { data } = await supabase.from("meal_logs")
       .select("name, calories, protein_g, carbs_g, fat_g, nutrition_meta")
@@ -777,9 +765,26 @@ export default function CaloriesPage() {
       if (out.length >= 12) break;
     }
     setRecents(out);
-  };
+  },[supabase]);
 
-  useEffect(() => { initLoad(); }, []);
+  const initLoad = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    setUserEmail(user.email ?? "");
+    const { data: profile } = await supabase.from("profiles").select("subscription_tier").eq("id", user.id).single();
+    setUserTier((profile?.subscription_tier as "free" | "pro") ?? "free");
+    loadRecents(user.id);
+    loadTemplates(user.id);
+    // Personalized daily calorie target (for meal-time pacing).
+    const { data: ob } = await supabase.from("onboarding").select("*").eq("user_id", user.id).single();
+    const o = ob as Record<string, unknown> | null;
+    if (o) {
+      const t = computeTargets({ sex: o.sex as string, age: o.age as number, height_cm: o.height_cm as number, weight_kg: o.weight_kg as number, activity: o.activity_level as string, goal: goalFromGoals(o.goals) });
+      setCalorieTarget((o.daily_calorie_target as number) || t.calories);
+    }
+  },[supabase,loadRecents,loadTemplates]);
+
+  useEffect(() => { initLoad(); }, [initLoad]);
   useEffect(() => {
     loadLogs(selectedDate);
     // Keep the "logging for" timestamp on the day being viewed, at the current time.
@@ -787,7 +792,7 @@ export default function CaloriesPage() {
     const d = new Date(selectedDate);
     d.setHours(now.getHours(), now.getMinutes(), 0, 0);
     setLogAt(toLocalInput(d));
-  }, [selectedDate]);
+  }, [selectedDate,loadLogs]);
 
   const totalCals = logs.reduce((s, m) => s + m.calories, 0);
   const totalProtein = logs.reduce((s, m) => s + m.protein_g, 0);
@@ -1082,12 +1087,7 @@ export default function CaloriesPage() {
   };
 
   // Saved meal templates (reusable crafted meals). Graceful if table absent.
-  const loadTemplates = async (userId: string) => {
-    const { data } = await supabase.from("meal_templates")
-      .select("id, name, calories, protein_g, carbs_g, fat_g, nutrition_meta")
-      .eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
-    if (data) setTemplates(data as MealLog[]);
-  };
+
   const saveTemplate = async () => {
     if (components.length === 0) return;
     const { data: { user } } = await supabase.auth.getUser();

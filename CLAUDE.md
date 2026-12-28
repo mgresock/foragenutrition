@@ -379,6 +379,13 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
 
+### 2026-12-28 — Forage redesign and release fixes
+
+- Redesigned the public page with an interactive bowl, portions and grocery demo, sample meal log, responsive plans and native auth dialog. Replaced unsupported claims with examples. Added local fonts, app icons, reduced motion, section navigation, mobile drawer and responsive dashboard.
+- Added atomic grocery and receipt saves, supplement frequency, timezone-aware summaries and streaks, consistent profile goals and recalculation, structured model validation, user-scoped caches and broader data export. Account deletion cancels billing and clears uploads.
+- Checkout takes a database lease, confirms the profile write, validates recurring prices and reuses open sessions. Webhooks and billing settings reconcile current subscriptions. Missing mappings return a retryable failure.
+- Updated dependencies and enabled build type and lint checks. Run npm run lint, npm run typecheck, node scripts/check-billing.cjs, npm run test:e2e and npm run build. Use dedicated test credentials only.
+
 ### 2026-12-28 — Email links and docs
 - `send-welcome` and `forgot-password`: links in the emails were hardcoded to `foragenutrition.app` (not live). They now use `NEXT_PUBLIC_SITE_URL`, with vercel.app as the welcome email's fallback.
 - `CLAUDE.md`: added Live URL and this Change Log; corrected the Whoop, Branches and manual setup notes.
@@ -489,16 +496,12 @@ USDA_FDC_API_KEY          (food-search USDA fallback — optional; falls back to
 - `src/lib/units.ts` centralizes conversions: `lbToKg`/`kgToLb`, `ftInToCm`/`cmToFtIn`, `normalizeUnit`, `metricToInputs` (metric → per-unit input strings).
 - Unit toggle (lbs/ft ↔ kg/cm) is on **onboarding/profile**, **settings/profile** (`ProfileForm`), and the **Macro Calculator** (`/dashboard/macros`). The calculator toggle converts in place (body stays the same) and feeds metric into `computeTargets`; Apply writes metric + `unit_pref`. E2E (`meal-builder.spec.ts` macro test) exercises both toggles.
 
-## Error Tracking (Sentry)
-- Wired via `@sentry/nextjs` (wizard). Config: `sentry.server.config.ts`, `sentry.edge.config.ts`, `src/instrumentation-client.ts`, `src/instrumentation.ts` (`onRequestError` auto-captures route errors); `next.config.ts` wrapped in `withSentryConfig` (org `forage-nutrition`, project `javascript-nextjs`, `tunnelRoute: "/monitoring"`).
-- DSN is hardcoded (public, safe to commit). **`.env.sentry-build-plugin` holds `SENTRY_AUTH_TOKEN` (secret) — gitignored, never commit.** Source-map upload needs that token in CI/Vercel.
-- Tuned for a health app: `tracesSampleRate: 0.2`, **`sendDefaultPii: false`** (don't send user PII to a third party).
-- Build "Compiled with warnings" (source-map step) is normal without the auth token.
+## Error reporting and environment
 
-## Standing manual setup (code is ready)
-Status 2026-12-28: `weight_logs`, `meal_templates`, `push_subscriptions` and `onboarding.daily_calorie_target` exist on live, so an older `feature-tables.sql` was at least partly run. `security-hardening.sql` and `feature-tables.sql` changed in PR #1 and need (re-)running. Update this line once done.
-1. Supabase SQL, in order: `db/security-hardening.sql` (own-row reads + locked billing cols), `db/performance-indexes.sql`, `db/feature-tables.sql` (adaptive targets, weight_logs, foods, `increment_ai_usage` RPC).
-2. Vercel env: `UPSTASH_REDIS_REST_URL/TOKEN`, `CRON_SECRET`, optional `USDA_FDC_API_KEY`, Sentry `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT`.
+- Browser replay, client reporting and the build plugin are disabled. Server error reporting requires an explicit SENTRY_DSN. The server configuration removes user, request, breadcrumbs and extra context.
+- Production has the target and feature columns, protected profile fields, quota permissions, and the new db/forage-release.sql migration. Apply that migration after the prior schema and hardening scripts on new environments. Receipt and food images are private. Profile images use a public bucket.
+- Set STRIPE_MONTHLY_PRICE_ID and STRIPE_YEARLY_PRICE_ID to the correct recurring prices. Keep Stripe webhook secrets server-only. The endpoint is /api/stripe/webhook. Production billing redirects currently use the Vercel hostname in src/lib/billing.ts.
+- Vercel production has CRON_SECRET, VAPID and Upstash variables. Do not copy production credentials into tests. The optional USDA_FDC_API_KEY is separate.
 
 ## Push Reminders (web-push)
 - `public/sw.js` (push + notificationclick), `src/lib/push.ts` (client enable/subscribe), `/api/push/subscribe` (store sub), `/api/push/send` (daily cron, CRON_SECRET-gated, nudges users who haven't logged today; cleans dead subs). Opt-in UI: `PushOptIn` on `/dashboard/settings/account`. Cron in `vercel.json` (`0 1 * * *`). Table `push_subscriptions` in `db/feature-tables.sql`.

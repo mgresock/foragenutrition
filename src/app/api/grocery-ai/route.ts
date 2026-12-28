@@ -1,3 +1,4 @@
+import {grocerySchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
@@ -176,7 +177,7 @@ Stay within the weekly budget. Focus on high protein-per-dollar: chicken breast,
         return NextResponse.json({ error: "AI did not return structured data" }, { status: 500 });
       }
 
-      const result = toolBlock.input as { meal_plan: unknown[]; items: unknown[] };
+      const result = grocerySchema.parse(toolBlock.input);
       return NextResponse.json(result);
     }
 

@@ -1,6 +1,7 @@
 "use client";
+import {normalizeGoals,toggleGoal,resetTargets} from "@/lib/nutrition";
 
-import { useState } from "react";
+import { useEffect,useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
@@ -32,13 +33,26 @@ const MEAL_OPTIONS = [
 
 export default function GoalsPage() {
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
   const [selected, setSelected] = useState<string[]>([]);
   const [mealsPerWeek, setMealsPerWeek] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const toggle = (id: string) => setSelected((prev) => prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]);
+  useEffect(()=>{
+    let canceled=false;
+    (async()=>{
+      const {data:{user}}=await supabase.auth.getUser();
+      if(!user)return;
+      const {data}=await supabase.from("onboarding").select("goals,meals_per_week").eq("user_id",user.id).single();
+      if(!canceled && data) {
+        setSelected(prev=>prev.length?prev:normalizeGoals(data.goals??[]));
+        setMealsPerWeek(prev=>prev??data.meals_per_week);
+      }
+    })();
+    return ()=>{canceled=true};
+  },[supabase]);
+  const toggle = (id: string) => setSelected((prev) => toggleGoal(prev,id));
 
   const handleFinish = async () => {
     setLoading(true);
@@ -48,7 +62,7 @@ export default function GoalsPage() {
 
     const { error } = await supabase.from("onboarding").upsert({
       user_id: user.id,
-      goals: selected,
+      goals: selected, ...resetTargets,
       meals_per_week: mealsPerWeek,
       completed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -56,6 +70,7 @@ export default function GoalsPage() {
 
     if (error) { setError(error.message); setLoading(false); return; }
 
+    await fetch("/api/recompute-targets",{method:"POST"}).catch(()=>null);
     // Send welcome email (fire-and-forget — don't block navigation on failure)
     const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", user.id).single();
     fetch("/api/send-welcome", {
@@ -70,7 +85,7 @@ export default function GoalsPage() {
   const canContinue = selected.length > 0 && mealsPerWeek !== null;
 
   return (
-    <OnboardingShell step={4} totalSteps={4} title="What's driving you?" subtitle="Select all that apply. We'll tailor your macros, grocery picks, and AI suggestions to match.">
+    <OnboardingShell step={4} totalSteps={4} title="What's driving you?" subtitle="Pick one weight goal and any other priorities. We'll tailor your macros, grocery picks, and AI suggestions to match.">
       <div className="space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {GOALS.map((goal) => {
@@ -95,7 +110,7 @@ export default function GoalsPage() {
         <div className="bg-card border border-border rounded-2xl p-5">
           <div className="mb-4">
             <h3 className="font-display font-bold text-text-primary text-sm">How many meals per week do you want to plan?</h3>
-            <p className="text-text-muted text-xs mt-1">We'll size your grocery list and AI suggestions around this.</p>
+            <p className="text-text-muted text-xs mt-1">We&apos;ll size your grocery list and AI suggestions around this.</p>
           </div>
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
             {MEAL_OPTIONS.map((opt) => (

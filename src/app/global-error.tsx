@@ -1,27 +1,8 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
-import NextError from "next/error";
-import { useEffect } from "react";
-
-export default function GlobalError({
-  error,
-}: {
-  error: Error & { digest?: string };
-}) {
-  useEffect(() => {
-    Sentry.captureException(error);
-  }, [error]);
-
-  return (
-    <html lang="en">
-      <body>
-        {/* `NextError` is the default Next.js error page component. Its type
-        definition requires a `statusCode` prop. However, since the App Router
-        does not expose status codes for errors, we simply pass 0 to render a
-        generic error message. */}
-        <NextError statusCode={0} />
-      </body>
-    </html>
-  );
+export default function GlobalError({reset}:{reset:()=>void}) {
+  return <html lang="en"><body style={{background:"#101510",color:"#f6f7ed",fontFamily:"sans-serif",padding:"10vw"}}>
+    <h1>Forage couldn’t load this page.</h1>
+    <button style={{padding:"12px 22px",background:"#c1f56c",borderRadius:30,border:0}} onClick={reset}>Try again</button>
+  </body></html>;
 }

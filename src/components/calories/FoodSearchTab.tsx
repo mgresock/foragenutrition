@@ -1,4 +1,5 @@
 "use client";
+import NextImage from "next/image";
 
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
@@ -182,7 +183,7 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
         <div className="bg-lime/5 border border-lime/30 rounded-2xl p-5 animate-fade-in">
           <div className="flex items-start gap-3 mb-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {selected.image && <img src={selected.image} alt="" className="w-14 h-14 rounded-xl object-cover border border-border flex-shrink-0" />}
+            {selected.image && <NextImage unoptimized width={56} height={56} src={selected.image} alt="" className="w-14 h-14 rounded-xl object-cover border border-border flex-shrink-0" />}
             <div className="flex-1 min-w-0">
               <h3 className="font-display font-bold text-text-primary leading-tight">{selected.name}</h3>
               {selected.brand && <p className="text-text-secondary text-xs">{selected.brand}</p>}
@@ -238,7 +239,7 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
               className="w-full flex items-center gap-3 bg-card border border-border rounded-xl p-3 text-left hover:border-lime/30 hover:bg-lime/5 transition-all">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {f.image
-                ? <img src={f.image} alt="" className="w-10 h-10 rounded-lg object-cover border border-border flex-shrink-0" />
+                ? <NextImage unoptimized width={56} height={56} src={f.image} alt="" className="w-10 h-10 rounded-lg object-cover border border-border flex-shrink-0" />
                 : <div className="w-10 h-10 rounded-lg bg-surface border border-border flex-shrink-0" />}
               <div className="flex-1 min-w-0">
                 <p className="text-text-primary text-sm font-medium truncate leading-tight">{f.name}</p>

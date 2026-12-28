@@ -1,3 +1,4 @@
+import {day,shiftDay} from "@/lib/day";
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { adminSupabase } from "@/lib/supabase/admin";
@@ -27,7 +28,7 @@ export async function GET() {
     f.requester_id === user.id ? f.addressee_id : f.requester_id
   );
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = day(new Date(),"UTC");
 
   // Fetch profiles + onboarding goals in parallel for all friends
   const [{ data: profiles }, { data: onboardings }] = await Promise.all([
@@ -37,17 +38,17 @@ export async function GET() {
       .in("id", friendIds),
     adminSupabase
       .from("onboarding")
-      .select("user_id, goals, meals_per_week")
+      .select("user_id, goals, meals_per_week, time_zone")
       .in("user_id", friendIds),
   ]);
 
   // Fetch today's meal logs for all friends in one query
   const { data: allLogs } = await adminSupabase
     .from("meal_logs")
-    .select("user_id, calories, protein_g, carbs_g, fat_g, nutrition_meta")
+    .select("user_id, logged_at, calories, protein_g, carbs_g, fat_g, nutrition_meta")
     .in("user_id", friendIds)
-    .gte("logged_at", `${today}T00:00:00`)
-    .lte("logged_at", `${today}T23:59:59`)
+    .gte("logged_at", `${shiftDay(today,-2)}T00:00:00Z`)
+    .lte("logged_at", `${shiftDay(today,1)}T23:59:59Z`)
     .limit(1000);
 
   // Fetch streaks (last 30 days)
@@ -60,13 +61,11 @@ export async function GET() {
     .gte("logged_at", thirtyDaysAgo.toISOString())
     .limit(3000);
 
-  function computeStreak(logs: { logged_at: string }[]) {
-    const dates = [...new Set(logs.map((l) => l.logged_at.split("T")[0]))].sort((a, b) => b.localeCompare(a));
+  function computeStreak(logs: { logged_at: string }[],zone:string) {
+    const dates = [...new Set(logs.map((l) => day(l.logged_at,zone)))].sort((a, b) => b.localeCompare(a));
     let streak = 0;
     for (let i = 0; i < dates.length; i++) {
-      const expected = new Date();
-      expected.setDate(expected.getDate() - i);
-      if (dates[i] === expected.toISOString().split("T")[0]) streak++;
+      if (dates[i] === shiftDay(day(new Date(),zone),-i)) streak++;
       else break;
     }
     return streak;
@@ -74,7 +73,8 @@ export async function GET() {
 
   const friends = (profiles ?? []).map((p) => {
     const ob = onboardings?.find((o) => o.user_id === p.id);
-    const todayLogs = allLogs?.filter((l) => l.user_id === p.id) ?? [];
+    const zone=ob?.time_zone||"UTC";
+    const todayLogs = allLogs?.filter((l) => l.user_id === p.id && day(l.logged_at,zone)===day(new Date(),zone)) ?? [];
     const friendStreakLogs = streakLogs?.filter((l) => l.user_id === p.id) ?? [];
 
     const todayCalories = Math.round(todayLogs.reduce((s, l) => s + (l.calories ?? 0), 0));
@@ -85,7 +85,7 @@ export async function GET() {
       const meta = l.nutrition_meta as { sodium_mg?: number } | null;
       return s + (meta?.sodium_mg ?? 0);
     }, 0);
-    const streak = computeStreak(friendStreakLogs);
+    const streak = computeStreak(friendStreakLogs,zone);
     const mealsLogged = todayLogs.length;
 
     return {

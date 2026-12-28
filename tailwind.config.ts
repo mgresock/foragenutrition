@@ -10,15 +10,15 @@ const config: Config = {
     extend: {
       colors: {
         // Editorial Ledger palette — near-black canvas + solid dark green
-        canvas:  "#0c0c0c",   // black
-        surface: "#151515",
-        card:    "#1b1b1b",
-        border:       "#2b2b2b",   // hairline
-        "border-bright": "#3a3a3a",
+        canvas:  "#101510",   // black
+        surface: "#151d17",
+        card:    "#1a231c",
+        border:       "#303d32",   // hairline
+        "border-bright": "#50604e",
         lime: {
-          DEFAULT: "#2f9e44",   // solid dark green accent (opaque, not neon)
-          dim:     "#1f6e2e",
-          glow:    "#39b350",
+          DEFAULT: "#c1f56c",   // solid dark green accent (opaque, not neon)
+          dim:     "#86b84a",
+          glow:    "#d4fe95",
         },
         amber: {
           app: "#FF9F0A",
@@ -29,15 +29,15 @@ const config: Config = {
           dim: "#0071A4",
         },
         text: {
-          primary:   "#f2f4e8",   // warm off-white ink
-          secondary: "#969c84",   // WCAG AA on canvas/surface/card
-          muted:     "#868c72",   // WCAG AA (>=4.9:1) — was #565c46 which failed
+          primary:   "#f6f7ed",   // warm off-white ink
+          secondary: "#c2cabc",   // WCAG AA on canvas/surface/card
+          muted:     "#9eae9e",   // WCAG AA (>=4.9:1) — was #565c46 which failed
         },
       },
       fontFamily: {
-        display: ["Archivo Black", "Archivo", "-apple-system", "Segoe UI", "sans-serif"],
-        body:    ["Hind", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-        mono:    ["DM Mono", "ui-monospace", "monospace"],
+        display: ["Archivo Variable", "Archivo", "-apple-system", "Segoe UI", "sans-serif"],
+        body:    ["Manrope Variable", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
+        mono:    ["IBM Plex Mono", "ui-monospace", "monospace"],
       },
       // Slightly softened corners — small radius on panels/buttons/inputs,
       // `full` restored to circular for avatars, dots, spinners, FAB.

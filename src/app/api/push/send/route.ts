@@ -1,3 +1,4 @@
+import {day} from "@/lib/day";
 import { NextRequest, NextResponse } from "next/server";
 import webpush from "web-push";
 import { adminSupabase } from "@/lib/supabase/admin";
@@ -26,13 +27,16 @@ export async function GET(req: NextRequest) {
   } catch { return NextResponse.json({ skipped: "push_subscriptions table missing" }); }
   if (subs.length === 0) return NextResponse.json({ sent: 0 });
 
-  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const dayStart = new Date(); dayStart.setTime(Date.now()-26*3600000);
 
   // Which subscribed users already logged today?
   const userIds = [...new Set(subs.map((s) => s.user_id))];
-  const { data: todays } = await adminSupabase.from("meal_logs")
-    .select("user_id").in("user_id", userIds).gte("logged_at", dayStart.toISOString()).limit(5000);
-  const loggedToday = new Set((todays ?? []).map((r) => r.user_id));
+  const {data:profiles,error:profileError} = await adminSupabase.from("onboarding").select("user_id,time_zone").in("user_id",userIds);
+  const zones = new Map(profiles?.map(p=>[p.user_id,p.time_zone||"UTC"]));
+  const { data: todays,error } = await adminSupabase.from("meal_logs")
+    .select("user_id,logged_at").in("user_id", userIds).gte("logged_at", dayStart.toISOString()).limit(5000);
+  if(error||profileError) return NextResponse.json({error:"Could not verify logs"},{status:503});
+  const loggedToday = new Set((todays ?? []).filter(r=>day(r.logged_at,zones.get(r.user_id))===day(new Date(),zones.get(r.user_id))).map((r) => r.user_id));
 
   let sent = 0;
   const dead: string[] = [];

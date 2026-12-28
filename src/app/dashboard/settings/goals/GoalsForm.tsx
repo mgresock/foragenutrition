@@ -1,4 +1,5 @@
 "use client";
+import {normalizeGoals,toggleGoal,resetTargets} from "@/lib/nutrition";
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -38,14 +39,14 @@ interface GoalsFormProps {
 export function GoalsForm({ userId, initialGoals, initialMealsPerWeek }: GoalsFormProps) {
   const router = useRouter();
   const supabase = createClient();
-  const [selected, setSelected] = useState<string[]>(initialGoals);
+  const [selected, setSelected] = useState<string[]>(normalizeGoals(initialGoals));
   const [mealsPerWeek, setMealsPerWeek] = useState<number | null>(initialMealsPerWeek);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
   const toggle = (id: string) =>
-    setSelected((prev) => prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]);
+    setSelected((prev) => toggleGoal(prev,id));
 
   const handleSave = async () => {
     setLoading(true);
@@ -54,12 +55,14 @@ export function GoalsForm({ userId, initialGoals, initialMealsPerWeek }: GoalsFo
 
     const { error: obErr } = await supabase.from("onboarding").upsert({
       user_id: userId,
-      goals: selected,
+      goals: selected, ...resetTargets,
       meals_per_week: mealsPerWeek,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
 
     if (obErr) { setError(obErr.message); setLoading(false); return; }
+    const response=await fetch("/api/recompute-targets",{method:"POST"}).catch(()=>null);
+    if(!response?.ok){setError("Changes saved. Retry to refresh your targets.");setLoading(false);return;}
     setSaved(true);
     setLoading(false);
     router.refresh();

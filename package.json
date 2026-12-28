@@ -7,15 +7,19 @@
     "build": "next build",
     "build:mobile": "cross-env BUILD_TARGET=mobile next build && npx cap sync",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint src e2e --ext .ts,.tsx --max-warnings 0",
     "test:e2e": "playwright test",
     "cap:ios": "npx cap open ios",
-    "cap:android": "npx cap open android"
+    "cap:android": "npx cap open android",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
     "@capacitor/core": "^7.2.0",
-    "@sentry/nextjs": "^10.78.2",
+    "@fontsource-variable/archivo": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "@sentry/nextjs": "^11.29.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
     "@upstash/ratelimit": "^2.0.8",
@@ -34,6 +38,7 @@
     "stripe": "^22.1.1",
     "tailwind-merge": "^3.3.0",
     "web-push": "^3.6.7",
+    "zod": "^4.6.7",
     "zustand": "^5.0.4"
   },
   "devDependencies": {
@@ -55,6 +60,10 @@
   "overrides": {
     "next": {
       "postcss": "$postcss"
+    },
+    "@capacitor/cli": {
+      "tar": "^8.0.2",
+      "glob": "^14.0.9"
     }
   }
 }

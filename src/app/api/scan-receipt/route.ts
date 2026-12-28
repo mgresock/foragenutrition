@@ -1,3 +1,4 @@
+import {receiptSchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
               type: "text",
               text: `Parse this grocery receipt image. Extract all line items with prices and categorize them nutritionally. Reply in valid JSON only:
 {
+  "date": "YYYY-MM-DD if printed, otherwise null",
   "store": "store name",
   "total": number,
   "items": [
@@ -87,7 +89,7 @@ export async function POST(req: NextRequest) {
     const text = response.content[0].type === "text" ? response.content[0].text : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error("No JSON in response");
-    return NextResponse.json(JSON.parse(jsonMatch[0]));
+    return NextResponse.json(receiptSchema.parse(JSON.parse(jsonMatch[0])));
   } catch (err) {
     console.error("Receipt scan error:", err);
     return NextResponse.json({ error: "Scan failed" }, { status: 500 });

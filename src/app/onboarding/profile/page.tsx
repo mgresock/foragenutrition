@@ -55,7 +55,8 @@ export default function ProfilePage() {
     // writing them there errors out and blocks the user on this step.
     const { error: err } = await supabase.from("onboarding").upsert({
         user_id: user.id,
-        goals: [primaryGoal],
+        goals: [primaryGoal === "lose" ? "fat_loss" : primaryGoal === "gain" ? "muscle_gain" : primaryGoal],
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         age: parseInt(age),
         sex,
         height_cm: toHeightCm(),

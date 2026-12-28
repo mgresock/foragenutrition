@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import {mealPlanSchema} from "@/lib/validation";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -78,7 +79,9 @@ function storeColor(name: string): string {
 }
 
 export default function GroceryPage() {
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
+  const [saveError,setSaveError] = useState("");
+  const [retry,setRetry] = useState<{items:GroceryItem[],plan:MealDay[]}|null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [list, setList] = useState<GroceryItem[]>([]);
   const [recipeUrl, setRecipeUrl] = useState("");
@@ -115,18 +118,18 @@ export default function GroceryPage() {
   const [inputMsg, setInputMsg] = useState("");
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { loadList(); loadZip(); }, []);
-  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chatMessages, chatLoading]);
+
+  useEffect(() => { if(chatMessages.length>1) chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chatMessages, chatLoading]);
 
   // Only pre-fill the saved ZIP — do NOT auto-fetch stores. User must press Go or My Location.
-  const loadZip = async () => {
+  const loadZip = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     const { data: ob } = await supabase
       .from("onboarding").select("zip_code").eq("user_id", user.id).single();
     const zip = ob?.zip_code;
     if (zip) setZipCode(zip);
-  };
+  },[supabase]);
 
   const fetchStores = async (zip: string, coords?: { lat: number; lng: number }) => {
     if (!coords && !zip?.trim()) return;
@@ -199,7 +202,7 @@ export default function GroceryPage() {
         id: `recipe-${Date.now()}-${i}`, name: ing.item, quantity: ing.quantity || "",
         estimatedPrice: 0, store: "", category: "Other", checked: false,
       }));
-      setList((prev) => [...prev, ...newItems]);
+      if (!newItems.length || !await save([...list,...newItems],mealPlan)) return;
       setRecipeMsg(`Added ${newItems.length} ingredients from “${data.title}”.`);
       setRecipeUrl("");
     } catch { setRecipeMsg("Import failed."); }
@@ -218,39 +221,62 @@ export default function GroceryPage() {
     setSelectedStores((p) => p.filter((s) => s !== name));
   };
 
-  const loadList = async () => {
+  const loadList = useCallback(async () => {
+    try {
     setLoadingList(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setLoadingList(false); return; }
 
-    const { data: lists } = await supabase
+    const { data: lists,error } = await supabase
       .from("grocery_lists")
-      .select("id")
+      .select("id,meal_plan")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(1);
 
+    if(error) throw error;
     if (lists && lists.length > 0) {
       const lid = lists[0].id;
       setListId(lid);
-      const { data: items } = await supabase
+      const { data: items, error:itemError } = await supabase
         .from("grocery_items")
         .select("*")
         .eq("list_id", lid)
-        .order("created_at", { ascending: true });
+        .order("sort_order", { ascending: true });
+      if(itemError) throw itemError;
+      setMealPlan(mealPlanSchema.safeParse(lists[0].meal_plan).data??[]);
 
       if (items) {
         setList(items.map((i) => ({
           id: i.id, name: i.name, quantity: i.quantity || "",
           estimatedPrice: i.estimated_price, store: i.store || "",
           category: i.category || "Other", checked: i.checked,
-          protein: i.protein_g, reason: i.reason,
+          protein: i.protein_g, reason: i.ai_reason,
         })));
         setChatMessages([{ role: "ai", text: `Your saved grocery list is loaded — ${items.length} items. Want me to swap anything, adjust for a new goal, or regenerate from scratch?` }]);
       }
     }
-    setLoadingList(false);
-  };
+    } catch {setSaveError("Cannot load your saved list. Refresh to retry.");}
+    finally {setLoadingList(false);}
+  },[supabase]);
+  useEffect(() => { loadList(); loadZip(); }, [loadList,loadZip]);
+
+  async function save(items:GroceryItem[],plan:MealDay[]) {
+    setSaveError("");
+    setGenerating(true);
+    try {
+      const {data,error} = await supabase.rpc("save_grocery_plan",{p_list:listId,p_items:items,p_plan:plan});
+      if(error || !data) throw new Error();
+      setListId(data);
+      setRetry(null);
+      await loadList();
+      return true;
+    } catch {
+      setSaveError("Could not confirm the save. Retry without generating again.");
+      setRetry({items,plan});
+      return false;
+    } finally {setGenerating(false);}
+  }
 
   const copyList = () => {
     const categories = ["Protein", "Carbs", "Produce", "Dairy", "Fats", "Other"];
@@ -285,7 +311,9 @@ export default function GroceryPage() {
     setTimeout(() => setCopiedPlan(false), 2000);
   };
 
-  const generateList = async (regenerate = false) => {
+  const generateList = async () => {
+    try {
+    setSaveError("");setRetry(null);
     setGenerating(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setGenerating(false); return; }
@@ -309,15 +337,13 @@ export default function GroceryPage() {
     const data = await res.json();
 
     if (data.error) {
+      setSaveError(data.error);
       setChatMessages([{ role: "ai", text: `Something went wrong: ${data.error}. Try again.` }]);
       setGenerating(false);
       return;
     }
 
-    if (data.meal_plan?.length) setMealPlan(data.meal_plan);
-
-    if (data.items?.length) {
-      // Render immediately from AI response — don't block on DB save
+    if (Array.isArray(data.items) && data.items.length) {
       const aiItems: GroceryItem[] = data.items.map((item: AiItem, idx: number) => ({
         id: `ai-${idx}`,
         name: item.name,
@@ -329,67 +355,29 @@ export default function GroceryPage() {
         protein: item.protein ?? undefined,
         reason: item.reason ?? undefined,
       }));
-      setList(aiItems);
+      if(!await save(aiItems,mealPlanSchema.parse(data.meal_plan ?? []))) return;
       setFilter("All");
       setMealPlanOpen(true);
       const storeNote = selectedStores.length > 0 ? ` across ${selectedStores.join(", ")}` : "";
-      const budget = onboarding?.weekly_budget ? ` under your $${onboarding.weekly_budget} budget` : "";
-      setChatMessages([{ role: "ai", text: `Done! ${aiItems.length}-item list built${storeNote}${budget}. Your 7-day meal plan is above. Want me to swap anything or adjust for your goals?` }]);
-
-      // Try to persist to DB in the background (tables may not exist yet)
-      try {
-        if (regenerate && listId) {
-          await supabase.from("grocery_lists").delete().eq("id", listId);
-        }
-        const { data: newList } = await supabase
-          .from("grocery_lists")
-          .insert({ user_id: user.id, name: "Weekly Grocery List" })
-          .select()
-          .single();
-        if (newList) {
-          setListId(newList.id);
-          const { data: inserted } = await supabase
-            .from("grocery_items")
-            .insert(aiItems.map((item) => ({
-              list_id: newList.id,
-              name: item.name,
-              quantity: item.quantity,
-              estimated_price: item.estimatedPrice,
-              store: item.store,
-              category: item.category,
-              checked: false,
-              protein_g: item.protein ?? null,
-              reason: item.reason ?? null,
-            })))
-            .select();
-          if (inserted) {
-            // Update local IDs to real DB IDs so toggle/remove work
-            setList(inserted.map((i) => ({
-              id: i.id, name: i.name, quantity: i.quantity || "",
-              estimatedPrice: i.estimated_price, store: i.store || "",
-              category: i.category || "Other", checked: i.checked,
-              protein: i.protein_g, reason: i.reason,
-            })));
-          }
-        }
-      } catch {
-        // DB tables may not exist — items already displayed from state, continue
-      }
-    }
-    setGenerating(false);
+      setChatMessages([{ role: "ai", text: "Saved "+aiItems.length+" items"+storeNote+"." }]);
+    } else throw new Error();
+    } catch { setSaveError("The list could not be generated. Try again."); }
+    finally {setGenerating(false);}
   };
 
   const toggleItem = async (id: string) => {
     const item = list.find((i) => i.id === id);
     if (!item) return;
     const newChecked = !item.checked;
-    setList((prev) => prev.map((i) => (i.id === id ? { ...i, checked: newChecked } : i)));
-    await supabase.from("grocery_items").update({ checked: newChecked }).eq("id", id);
+    const {error} = await supabase.from("grocery_items").update({ checked:newChecked }).eq("id",id).select("id").single();
+    if (error) return setSaveError("Could not update that item. Please retry.");
+    setList(prev=>prev.map(i=>i.id===id?{...i,checked:newChecked}:i));
   };
 
-  const removeItem = async (id: string) => {
-    setList((prev) => prev.filter((i) => i.id !== id));
-    await supabase.from("grocery_items").delete().eq("id", id);
+  const removeItem = async (id:string) => {
+    const {error} = await supabase.from("grocery_items").delete().eq("id",id).select("id").single();
+    if (error) return setSaveError("Could not remove that item. Please retry.");
+    setList(prev=>prev.filter(i=>i.id!==id));
   };
 
   const sendMessage = async () => {
@@ -399,6 +387,7 @@ export default function GroceryPage() {
     const newMessages: { role: "user" | "ai"; text: string }[] = [...chatMessages, { role: "user", text: msg }];
     setChatMessages(newMessages);
     setChatLoading(true);
+    try {
 
     const { data: { user } } = await supabase.auth.getUser();
     let onboarding = null;
@@ -424,7 +413,9 @@ export default function GroceryPage() {
     });
     const data = await res.json();
     setChatMessages((prev) => [...prev, { role: "ai", text: data.reply || "Something went wrong, try again." }]);
-    setChatLoading(false);
+    } catch {setChatMessages(prev=>[...prev,{role:"ai",text:"Could not connect. Try again."}]);}
+    finally {setChatLoading(false);}
+
   };
 
   const filtered = list.filter(
@@ -444,27 +435,28 @@ export default function GroceryPage() {
 
   return (
     <div className="px-6 py-8 pb-24 lg:pb-8 max-w-5xl">
+      {saveError && <div role="alert" className="mb-5 text-sm">{saveError} {retry && <button className="text-lime underline" disabled={generating} onClick={()=>save(retry.items,retry.plan)}>Retry save</button>}</div>}
       {/* Header */}
-      <div className="mb-5 flex items-start justify-between gap-4">
+      <div className="mb-5 flex flex-col sm:flex-row items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-1">
-            <h1 className="font-display font-black text-3xl text-text-primary">Grocery AI</h1>
-            <span className="px-2 py-0.5 bg-lime/10 border border-lime/30 rounded text-lime text-xs font-mono">AI</span>
+            <h1 className="font-display font-black text-3xl text-text-primary">Groceries</h1>
+
           </div>
-          <p className="text-text-secondary">Pick your stores, then let AI build the list.</p>
+          <p className="text-text-secondary">Choose stores or start with a suggested list.</p>
         </div>
         <div className="flex flex-col items-end gap-1">
           <button
-            onClick={() => generateList(list.length > 0)}
-            disabled={generating || loadingList || selectedStores.length === 0}
+            onClick={() => generateList()}
+            disabled={generating || loadingList || recipeImporting}
             className="flex-shrink-0 flex items-center gap-2 px-4 py-2.5 bg-lime text-canvas font-display font-bold text-sm rounded-xl hover:bg-lime-glow transition-all shadow-lime-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {generating ? (
               <><ForageSpinner size={14} onLight />Building...</>
-            ) : list.length > 0 ? "↺ Regenerate" : "✦ Generate My List"}
+            ) : list.length > 0 ? "Regenerate" : "Generate My List"}
           </button>
           {selectedStores.length === 0 && !generating && (
-            <p className="text-text-muted text-xs">Select a store first</p>
+            <p className="text-text-muted text-xs">Stores optional</p>
           )}
         </div>
       </div>
@@ -605,7 +597,7 @@ export default function GroceryPage() {
               onKeyDown={(e) => { if (e.key === "Enter") importRecipe(); }}
               placeholder="https://… paste a recipe link"
               className="flex-1 min-w-0 bg-surface border border-border rounded-xl px-3 py-2.5 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50" />
-            <button onClick={importRecipe} disabled={recipeImporting || !recipeUrl.trim()}
+            <button onClick={importRecipe} disabled={generating || loadingList || recipeImporting || !recipeUrl.trim()}
               className="px-4 bg-lime/15 border border-lime/30 text-lime rounded-xl text-sm font-medium hover:bg-lime/25 transition-all disabled:opacity-40 whitespace-nowrap">
               {recipeImporting ? "Importing…" : "Import"}
             </button>
@@ -704,10 +696,11 @@ export default function GroceryPage() {
             ))}
           </div>
           <button
-            onClick={() => generateList(false)}
+            disabled={generating || loadingList || recipeImporting}
+            onClick={() => generateList()}
             className="px-6 py-3.5 bg-lime text-canvas font-display font-bold rounded-xl uppercase tracking-wider hover:bg-lime-glow transition-all shadow-lime-sm"
           >
-            ✦ Generate My List
+            Generate My List
           </button>
         </div>
       ) : (
@@ -781,7 +774,7 @@ export default function GroceryPage() {
               ) : filtered.map((item, i) => (
                 <div key={item.id}
                   className={`flex items-start gap-3 p-4 group transition-all ${i < filtered.length - 1 ? "border-b border-border" : ""} ${item.checked ? "opacity-40" : ""}`}>
-                  <button onClick={() => toggleItem(item.id)}
+                  <button disabled={generating} aria-pressed={item.checked} aria-label={"In cart: "+item.name} onClick={() => toggleItem(item.id)}
                     className={`w-5 h-5 rounded border-2 flex-shrink-0 mt-0.5 flex items-center justify-center transition-all ${item.checked ? "bg-lime border-lime" : "border-border hover:border-lime/50"}`}>
                     {item.checked && (
                       <svg className="w-3 h-3 text-canvas" fill="none" viewBox="0 0 12 12">
@@ -806,7 +799,7 @@ export default function GroceryPage() {
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         <span className="num text-text-primary text-sm font-mono">${item.estimatedPrice.toFixed(2)}</span>
-                        <button onClick={() => removeItem(item.id)}
+                        <button disabled={generating} aria-label={"Remove "+item.name} onClick={() => removeItem(item.id)}
                           className="opacity-0 group-hover:opacity-100 transition-opacity text-text-muted hover:text-red-400 text-xs">✕</button>
                       </div>
                     </div>

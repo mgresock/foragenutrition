@@ -1,4 +1,5 @@
 "use client";
+import {useCallback} from "react";
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -122,7 +123,7 @@ function FriendCard({ f }: { f: FriendProgress }) {
 
 export default function SocialPage() {
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [tier, setTier] = useState<"free" | "pro">("free");
@@ -146,9 +147,9 @@ export default function SocialPage() {
   const qrRef = useRef<HTMLImageElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { load(); }, []);
 
-  const load = async () => {
+
+  const load = useCallback(async () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { router.push("/"); return; }
@@ -203,7 +204,8 @@ export default function SocialPage() {
     } catch { /* group tables may not exist yet */ }
 
     setLoading(false);
-  };
+  },[supabase,router]);
+  useEffect(()=>{load()},[load]);
 
   const handleAddFriend = async () => {
     if (!addCode.trim()) return;

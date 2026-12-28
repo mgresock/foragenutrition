@@ -1,4 +1,7 @@
 "use client";
+import {day} from "@/lib/day";
+import {cached,cache} from "@/lib/insight-cache";
+import {insightSchema} from "@/lib/validation";
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
@@ -94,14 +97,15 @@ function computeStreak(allDates: string[]): number {
   for (let i = 0; i < unique.length; i++) {
     const expected = new Date();
     expected.setDate(expected.getDate() - i);
-    if (unique[i] === expected.toISOString().split("T")[0]) streak++;
+    if (unique[i] === day(expected)) streak++;
     else break;
   }
   return streak;
 }
 
 export default function DashboardPage() {
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
+  const [now,setNow] = useState<Date|null>(null);
   const [logs, setLogs] = useState<MealLog[]>([]);
   const [profile, setProfile] = useState<{ display_name: string; avatar_url: string | null } | null>(null);
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
@@ -117,28 +121,23 @@ export default function DashboardPage() {
   const [supplements, setSupplements] = useState<Supplement[]>([]);
   const [targets, setTargets] = useState<{ calories: number; protein_g: number; carbs_g: number; fat_g: number }>({ calories: CALORIE_GOAL, protein_g: PROTEIN_GOAL, carbs_g: 300, fat_g: 75 });
 
-  const fetchInsights = useCallback(async (recentLogs: MealLog[], onboardingData: Onboarding | null) => {
-    const cacheKey = "forage_insights";
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      const { data, ts } = JSON.parse(cached);
-      if (Date.now() - ts < 24 * 60 * 60 * 1000) { setInsights(data); return; }
-    }
+  const fetchInsights = useCallback(async (id:string,force=false) => {
+    const key = "forage_insights:"+id;
+    const hit = !force && cached(key,insightSchema);
+    if(hit) {setInsights(hit.insights);return;}
     setInsightsLoading(true);
-    const res = await fetch("/api/nutrition-insights", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ logs: recentLogs, profile: onboardingData }),
-    });
-    const data = await res.json();
-    if (data.insights) {
+    try {
+      const res = await fetch("/api/nutrition-insights",{method:"POST"});
+      if(!res.ok) throw new Error();
+      const data = insightSchema.parse(await res.json());
       setInsights(data.insights);
-      localStorage.setItem(cacheKey, JSON.stringify({ data: data.insights, ts: Date.now() }));
-    }
+      cache(key,data);
+    } catch {setInsights(null);}
     setInsightsLoading(false);
   }, []);
 
   useEffect(() => {
+    setNow(new Date());
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
@@ -187,7 +186,7 @@ export default function DashboardPage() {
 
       // Streak
       if (streakLogs) {
-        const dates = streakLogs.map((l) => l.logged_at.split("T")[0]);
+        const dates = streakLogs.map((l) => day(l.logged_at));
         setStreak(computeStreak(dates));
       }
 
@@ -196,8 +195,8 @@ export default function DashboardPage() {
         const days = Array.from({ length: 7 }, (_, i) => {
           const d = new Date();
           d.setDate(d.getDate() - (6 - i));
-          const iso = d.toISOString().split("T")[0];
-          const cals = recentLogs.filter((l) => l.logged_at.startsWith(iso)).reduce((s, l) => s + l.calories, 0);
+          const iso = day(d);
+          const cals = recentLogs.filter((l) => day(l.logged_at)===iso).reduce((s, l) => s + l.calories, 0);
           return { date: iso, label: d.toLocaleDateString("en-US", { weekday: "short" }), cals };
         });
         setWeeklyData(days);
@@ -224,15 +223,15 @@ export default function DashboardPage() {
       if (suppData) setSupplements(suppData);
 
       if (recentLogs && recentLogs.length > 0) {
-        const uniqueDays = new Set(recentLogs.map((l) => l.logged_at.split("T")[0]));
+        const uniqueDays = new Set(recentLogs.map((l) => day(l.logged_at)));
         if (uniqueDays.size >= 3) {
           setShowInsights(true);
-          fetchInsights(recentLogs as MealLog[], onboardingData);
+          fetchInsights(user.id);
         }
       }
     };
     load();
-  }, []);
+  }, [supabase,fetchInsights]);
 
   const totalCals = logs.reduce((s, m) => s + m.calories, 0);
   const totalProtein = logs.reduce((s, m) => s + m.protein_g, 0);
@@ -243,9 +242,9 @@ export default function DashboardPage() {
   const proteinProgress = Math.min((totalProtein / targets.protein_g) * 100, 100);
 
   const firstName = profile?.display_name?.split(" ")[0] || "there";
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const hour = now?.getHours() ?? 12;
+  const greeting = !now ? "Welcome" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const today = now?.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 
   const totalFiber = logs.reduce((s, m) => s + (m.nutrition_meta?.fiber_g ?? 0), 0);
   const totalSugar = logs.reduce((s, m) => s + (m.nutrition_meta?.sugar_g ?? 0), 0);
@@ -292,21 +291,21 @@ export default function DashboardPage() {
   };
 
   const MACROS = [
-    { label: "Protein", current: Math.round(totalProtein), goal: 180, color: "#2f9e44", unit: "g" },
-    { label: "Carbs", current: Math.round(totalCarbs), goal: 280, color: "#FF9F0A", unit: "g" },
-    { label: "Fat", current: Math.round(totalFat), goal: 70, color: "#32ADE6", unit: "g" },
+    { label: "Protein", current: Math.round(totalProtein), goal: targets.protein_g, color: "#c1f56c", unit: "g" },
+    { label: "Carbs", current: Math.round(totalCarbs), goal: targets.carbs_g, color: "#FF9F0A", unit: "g" },
+    { label: "Fat", current: Math.round(totalFat), goal: targets.fat_g, color: "#32ADE6", unit: "g" },
   ];
 
   const QUICK_ACTIONS: { label: string; href: string; icon: IconName; desc: string; tint: string }[] = [
-    { label: "Log a Meal", href: "/dashboard/calories", icon: "meal", desc: "Photo, describe, or manual", tint: "#2f9e44" },
-    { label: "Grocery AI", href: "/dashboard/grocery", icon: "cart", desc: "High-protein, on budget", tint: "#FF9F0A" },
+    { label: "Log a Meal", href: "/dashboard/calories", icon: "meal", desc: "Photo, describe, or manual", tint: "#c1f56c" },
+    { label: "Groceries", href: "/dashboard/grocery", icon: "cart", desc: "High-protein, on budget", tint: "#FF9F0A" },
     { label: "Restaurants", href: "/dashboard/restaurants", icon: "store", desc: "Eat out smarter", tint: "#32ADE6" },
     { label: "Scan Receipt", href: "/dashboard/receipts", icon: "receipt", desc: "Track spend & nutrition", tint: "#a78bfa" },
   ];
 
   const weeklyMax = Math.max(...weeklyData.map((d) => d.cals), targets.calories);
   const weekTotal = weeklyData.reduce((s, d) => s + d.cals, 0);
-  const todayIso = new Date().toISOString().split("T")[0];
+  const todayIso = day();
 
   /* ── upgrade nudge shared between mobile top and desktop right column ── */
   const UpgradeNudge = tier === "free" ? (
@@ -332,38 +331,17 @@ export default function DashboardPage() {
   return (
     <div className="px-5 py-6 pb-24 lg:pb-6">
 
-      {/* ── Header — full width ── */}
-      <div className="mb-6 flex items-start justify-between gap-4">
+      <div className="overview-head">
         <div>
-          <p className="text-lime text-xs font-mono uppercase tracking-[0.2em]">{today}</p>
-          <h1 className="font-display font-black text-4xl sm:text-5xl uppercase tracking-tight leading-[0.95] text-text-primary mt-1.5">{greeting}, {firstName}.</h1>
-          <p className="text-text-secondary text-sm mt-1">
-            {remaining > 0 ? `${remaining.toLocaleString()} kcal left to hit your target.` : "Calorie goal crushed. Recovery mode."}
-          </p>
+          <p className="font-mono text-xs text-lime uppercase tracking-widest">{today}</p>
+          <h1 className="font-display font-black">{greeting}, {firstName}.</h1>
         </div>
-        <div className="flex flex-col items-end gap-2 flex-shrink-0">
-          {streak > 0 ? (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-orange-400/10 border border-orange-400/30 rounded-full animate-fade-in">
-              <Icon name="flame" className="w-3.5 h-3.5 text-orange-400" />
-              <span className="num font-display font-black text-orange-400 text-sm">{streak}</span>
-              <span className="text-orange-400/70 text-xs">day streak</span>
-            </div>
-          ) : (
-            <Link href="/dashboard/calories" className="flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border rounded-full hover:border-orange-400/40 transition-colors group">
-              <Icon name="flame" className="w-3.5 h-3.5 text-text-muted group-hover:text-orange-400 transition-colors" />
-              <span className="text-text-secondary text-xs group-hover:text-text-primary transition-colors">Start a streak today</span>
-            </Link>
-          )}
-          <Link href="/dashboard/social">
-            <UserAvatar src={profile?.avatar_url} size={40} className="ring-2 ring-lime/30" />
-          </Link>
-        </div>
+        <Link href="/dashboard/insights"><Icon name="flame" className="w-5 h-5 text-orange-300"/>{streak ? streak+" day streak" : "View progress"}</Link>
       </div>
-
-      {/* ── Mobile-only: DailyFact + upgrade ── */}
-      <div className="lg:hidden space-y-3 mb-4">
-        <DailyFact />
-        {UpgradeNudge}
+      <div className="daily-shortcuts">
+        <Link href="/dashboard/calories"><Icon name="meal" className="w-5 h-5"/>Log food</Link>
+        <Link href="/dashboard/grocery">Plan groceries</Link>
+        <Link href="/dashboard/suggestions">Meal ideas</Link>
       </div>
 
       {/* ── Two-column layout ── */}
@@ -373,19 +351,19 @@ export default function DashboardPage() {
         <div className="flex-1 min-w-0 flex flex-col gap-4">
 
           {/* Calorie ring + macros */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 daily-stats">
             {/* Ring */}
-            <div className="lg:col-span-1 bg-card border border-border rounded-2xl p-6 flex flex-col items-center justify-center relative overflow-hidden">
+            <div className="sm:col-span-1 bg-card border border-border rounded-2xl p-6 flex flex-col items-center justify-center relative overflow-hidden">
               <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(circle at 50% 60%, rgba(47,158,68,0.05) 0%, transparent 70%)" }} />
-              <div className="relative w-40 h-40 mb-4">
+              <div className="relative w-full max-w-48 aspect-square mb-4" role="img" aria-label={totalCals+" of "+targets.calories+" calories"}>
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 140 140">
                   {totalCals === 0 ? (
-                    <circle cx="70" cy="70" r="60" fill="none" stroke="#2f9e44" strokeWidth="10" strokeLinecap="round"
-                      strokeDasharray="4 14" opacity="0.35" className="animate-pulse-slow" />
+                    <circle cx="70" cy="70" r="60" fill="none" stroke="#c1f56c" strokeWidth="8" strokeLinecap="butt"
+                      strokeDasharray="1 5.283" opacity="0.58" />
                   ) : (
                     <>
-                      <circle cx="70" cy="70" r="60" fill="none" stroke="#1a2010" strokeWidth="10" />
-                      <circle cx="70" cy="70" r="60" fill="none" stroke="#2f9e44" strokeWidth="10" strokeLinecap="round"
+                      <circle cx="70" cy="70" r="60" fill="none" stroke="#334034" strokeWidth="10" />
+                      <circle cx="70" cy="70" r="60" fill="none" stroke="#c1f56c" strokeWidth="10" strokeLinecap="round"
                         strokeDasharray={`${2 * Math.PI * 60}`}
                         strokeDashoffset={`${2 * Math.PI * 60 * (1 - progress / 100)}`}
                         style={{ transition: "stroke-dashoffset 1.2s cubic-bezier(0.16,1,0.3,1)", filter: "drop-shadow(0 0 10px rgba(47,158,68,0.5))" }} />
@@ -401,15 +379,15 @@ export default function DashboardPage() {
                 <p className={`num text-2xl font-display font-bold leading-none ${remaining > 0 ? "text-lime" : "text-orange-400"}`}>
                   {Math.abs(remaining).toLocaleString()}
                 </p>
-                <p className="text-text-secondary text-sm mt-0.5">{remaining > 0 ? "kcal remaining" : "kcal over goal"}</p>
+                <p className="text-text-secondary text-sm mt-0.5">{remaining > 0 ? "kcal remaining" : "kcal above target"}</p>
                 <p className="text-text-muted text-xs mt-1">Goal: {targets.calories.toLocaleString()} kcal</p>
               </div>
             </div>
 
             {/* Macros + protein */}
-            <div className="lg:col-span-2 space-y-4">
+            <div className="sm:col-span-2 space-y-4">
               <div className="bg-card border border-border rounded-2xl p-6">
-                <h3 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider mb-5">Today's Macros</h3>
+                <h3 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider mb-5">Today&apos;s Macros</h3>
                 <div className="space-y-4">
                   {MACROS.map((m) => (
                     <div key={m.label}>
@@ -417,7 +395,7 @@ export default function DashboardPage() {
                         <span className="text-text-secondary text-sm">{m.label}</span>
                         <span className="num text-text-primary text-sm font-mono">
                           <span style={{ color: m.color }}>{m.current}</span>
-                          <span className="text-text-muted">/{m.goal}{m.unit}</span>
+                          <span className="text-text-muted"> / {m.goal}{m.unit}</span>
                         </span>
                       </div>
                       <div className="macro-bar">
@@ -430,8 +408,8 @@ export default function DashboardPage() {
               <div className="bg-card border border-border rounded-2xl p-5 flex items-center gap-5">
                 <div className="relative w-14 h-14 flex-shrink-0">
                   <svg className="w-full h-full -rotate-90" viewBox="0 0 56 56">
-                    <circle cx="28" cy="28" r="24" fill="none" stroke="#1a2010" strokeWidth="5" />
-                    <circle cx="28" cy="28" r="24" fill="none" stroke="#2f9e44" strokeWidth="5" strokeLinecap="round"
+                    <circle cx="28" cy="28" r="24" fill="none" stroke="#334034" strokeWidth="5" />
+                    <circle cx="28" cy="28" r="24" fill="none" stroke="#c1f56c" strokeWidth="5" strokeLinecap="round"
                       strokeDasharray={`${2 * Math.PI * 24}`}
                       strokeDashoffset={`${2 * Math.PI * 24 * (1 - proteinProgress / 100)}`}
                       style={{ transition: "stroke-dashoffset 1.2s cubic-bezier(0.16,1,0.3,1)" }} />
@@ -444,7 +422,7 @@ export default function DashboardPage() {
                   <p className="text-text-muted text-xs uppercase tracking-wider mb-0.5">Protein Goal</p>
                   <p className="num font-display font-black text-2xl text-lime leading-none">{Math.round(totalProtein)}g <span className="text-text-muted text-sm font-normal">/ {targets.protein_g}g</span></p>
                   <p className="text-text-secondary text-xs mt-1">
-                    {totalProtein >= targets.protein_g ? "✓ Protein goal hit!" : `${targets.protein_g - Math.round(totalProtein)}g left to hit your muscle-building target`}
+                    {totalProtein >= targets.protein_g ? "✓ Protein goal hit!" : `${targets.protein_g - Math.round(totalProtein)}g left in your daily target`}
                   </p>
                 </div>
               </div>
@@ -494,10 +472,10 @@ export default function DashboardPage() {
           {/* Micronutrients */}
           {(totalFiber > 0 || totalSodium > 0 || totalSugar > 0) && (
             <div className="bg-card border border-border rounded-2xl px-5 py-4">
-              <h3 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider mb-3">Today's Micronutrients</h3>
+              <h3 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider mb-3">Today&apos;s Micronutrients</h3>
               <div className="grid grid-cols-3 gap-3">
                 {[
-                  { label: "Fiber", value: Math.round(totalFiber), unit: "g", goal: 30, color: "#2f9e44" },
+                  { label: "Fiber", value: Math.round(totalFiber), unit: "g", goal: 30, color: "#c1f56c" },
                   { label: "Sugar", value: Math.round(totalSugar), unit: "g", goal: 50, color: "#FF9F0A" },
                   { label: "Sodium", value: Math.round(totalSodium), unit: "mg", goal: 2300, color: totalSodium > 2300 ? "#ef4444" : "#32ADE6" },
                 ].map((m) => (
@@ -521,12 +499,12 @@ export default function DashboardPage() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
                   { label: "Vitamin C", food: Math.round(totalVitC), supp: Math.round(supplementVitaminBoost.vitamin_c_mg), unit: "mg", dv: 90, color: "#FF9F0A" },
-                  { label: "Vitamin D", food: +totalVitD.toFixed(1), supp: +supplementVitaminBoost.vitamin_d_mcg.toFixed(1), unit: "mcg", dv: 20, color: "#2f9e44" },
+                  { label: "Vitamin D", food: +totalVitD.toFixed(1), supp: +supplementVitaminBoost.vitamin_d_mcg.toFixed(1), unit: "mcg", dv: 20, color: "#c1f56c" },
                   { label: "Vitamin B12", food: +totalB12.toFixed(1), supp: +supplementVitaminBoost.vitamin_b12_mcg.toFixed(1), unit: "mcg", dv: 2.4, color: "#32ADE6" },
-                  { label: "Calcium", food: Math.round(totalCalcium), supp: Math.round(supplementVitaminBoost.calcium_mg), unit: "mg", dv: 1000, color: "#2f9e44" },
+                  { label: "Calcium", food: Math.round(totalCalcium), supp: Math.round(supplementVitaminBoost.calcium_mg), unit: "mg", dv: 1000, color: "#c1f56c" },
                   { label: "Iron", food: +totalIron.toFixed(1), supp: +supplementVitaminBoost.iron_mg.toFixed(1), unit: "mg", dv: 18, color: "#FF9F0A" },
                   { label: "Potassium", food: Math.round(totalPotassium), supp: Math.round(supplementVitaminBoost.potassium_mg), unit: "mg", dv: 4700, color: "#32ADE6" },
-                  { label: "Magnesium", food: Math.round(totalMagnesium), supp: Math.round(supplementVitaminBoost.magnesium_mg), unit: "mg", dv: 420, color: "#2f9e44" },
+                  { label: "Magnesium", food: Math.round(totalMagnesium), supp: Math.round(supplementVitaminBoost.magnesium_mg), unit: "mg", dv: 420, color: "#c1f56c" },
                 ].map((v) => {
                   const total = v.food + v.supp;
                   const foodPct = Math.min(100, (v.food / v.dv) * 100);
@@ -560,7 +538,7 @@ export default function DashboardPage() {
           {/* Today's log — flex-1 so it fills remaining left-column height */}
           <div className="bg-card border border-border rounded-2xl p-6 flex-1">
             <div className="flex items-center justify-between mb-5">
-              <h3 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider">Today's Log</h3>
+              <h3 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider">Today&apos;s Log</h3>
               <Link href="/dashboard/calories" className="text-lime text-xs hover:text-lime-glow transition-colors font-mono">+ Add meal</Link>
             </div>
             {logs.length === 0 ? (
@@ -570,7 +548,7 @@ export default function DashboardPage() {
                 <p className="text-text-muted text-sm mt-1 mb-5 max-w-xs mx-auto">Log your first meal to build your macros, streak, and AI insights.</p>
                 <div className="grid grid-cols-3 gap-2 max-w-xs mx-auto">
                   {([
-                    { icon: "camera", label: "Photo", tint: "#2f9e44" },
+                    { icon: "camera", label: "Photo", tint: "#c1f56c" },
                     { icon: "edit", label: "Describe", tint: "#FF9F0A" },
                     { icon: "calculator", label: "Manual", tint: "#32ADE6" },
                   ] as { icon: IconName; label: string; tint: string }[]).map((m) => (
@@ -606,7 +584,7 @@ export default function DashboardPage() {
         {/* ════ END LEFT COLUMN ════ */}
 
         {/* ════ RIGHT COLUMN ════ */}
-        <div className="hidden lg:flex lg:flex-col lg:w-[320px] flex-shrink-0 gap-4 mt-0">
+        <div className="hidden lg:flex lg:flex-col lg:w-[260px] xl:w-[304px] flex-shrink-0 gap-4 mt-0">
 
           {/* Desktop: DailyFact + upgrade */}
           <DailyFact />
@@ -727,7 +705,7 @@ export default function DashboardPage() {
                       </div>
                     </div>
                   ))}
-                  <button onClick={() => { localStorage.removeItem("forage_insights"); fetchInsights([], onboarding); }}
+                  <button onClick={() => { supabase.auth.getUser().then(({data})=>data.user && fetchInsights(data.user.id,true)); }}
                     className="text-text-muted text-xs hover:text-text-secondary transition-colors">
                     Refresh insights ↺
                   </button>
@@ -741,6 +719,8 @@ export default function DashboardPage() {
 
       {/* ── Mobile-only: Water, supplements, quick actions, AI coach ── */}
       <div className="lg:hidden mt-4 space-y-4">
+        <DailyFact />
+        {UpgradeNudge}
         {/* Water tracking */}
         <div className="bg-card border border-border rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
@@ -852,7 +832,7 @@ export default function DashboardPage() {
                     </div>
                   </div>
                 ))}
-                <button onClick={() => { localStorage.removeItem("forage_insights"); fetchInsights([], onboarding); }}
+                <button onClick={() => { supabase.auth.getUser().then(({data})=>data.user && fetchInsights(data.user.id,true)); }}
                   className="text-text-muted text-xs hover:text-text-secondary transition-colors mt-1">
                   Refresh insights ↺
                 </button>

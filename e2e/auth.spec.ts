@@ -8,6 +8,7 @@ import { test, expect } from "@playwright/test";
 test.describe("Auth page", () => {
   test("landing page renders the sign-in form", async ({ page }) => {
     await page.goto("/");
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();
     await expect(page.getByRole("heading", { name: "Welcome back." })).toBeVisible();
     await expect(page.getByPlaceholder("you@example.com")).toBeVisible();
     await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
@@ -16,6 +17,7 @@ test.describe("Auth page", () => {
 
   test("switching to sign-up reveals the confirm-password field", async ({ page }) => {
     await page.goto("/");
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();
     await page.getByRole("button", { name: "Sign Up", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Start foraging." })).toBeVisible();
     await expect(page.getByText("Confirm Password", { exact: true })).toBeVisible();
@@ -24,6 +26,7 @@ test.describe("Auth page", () => {
 
   test("sign-up flags mismatched passwords without submitting", async ({ page }) => {
     await page.goto("/");
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();
     await page.getByRole("button", { name: "Sign Up", exact: true }).click();
 
     const inputs = page.locator('input[type="password"]');
@@ -43,6 +46,7 @@ test.describe("Real login", () => {
 
   test("signs in and lands on dashboard or onboarding", async ({ page }) => {
     await page.goto("/");
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();
     await page.getByPlaceholder("you@example.com").fill(email!);
     await page.locator('input[type="password"]').first().fill(password!);
     await page.locator('button[type="submit"]').click();

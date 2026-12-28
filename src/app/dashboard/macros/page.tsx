@@ -1,4 +1,5 @@
 "use client";
+import {withGoal} from "@/lib/nutrition";
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -23,8 +24,9 @@ export default function MacroCalculatorPage() {
   const [heightFt, setHeightFt] = useState("5");
   const [heightIn, setHeightIn] = useState("10");
   const [activity, setActivity] = useState<ActivityKey>("moderate");
+  const [preferences,setPreferences] = useState<string[]>([]);
   const [goal, setGoal] = useState<GoalKey>("maintain");
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "needs_migration">("idle");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
 
   useEffect(() => {
     (async () => {
@@ -46,6 +48,7 @@ export default function MacroCalculatorPage() {
         }
         if (ob.activity_level && ACTIVITY_OPTIONS.some((a) => a.key === ob.activity_level)) setActivity(ob.activity_level as ActivityKey);
         setGoal(goalFromGoals(ob.goals));
+        setPreferences(Array.isArray(ob.goals)?ob.goals:[]);
       }
       setLoading(false);
     })();
@@ -77,26 +80,20 @@ export default function MacroCalculatorPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setSaveState("idle"); return; }
     // Persist the entered body stats in metric (+ the unit preference).
-    await supabase.from("onboarding").update({
+    const {error}=await supabase.from("onboarding").update({
+      goals:withGoal(preferences,goal),
       sex, age: Number(age) || null,
       height_cm: heightCmNum > 0 ? Math.round(heightCmNum) : null,
       weight_kg: weightKg > 0 ? Math.round(weightKg * 10) / 10 : null,
       unit_pref: unit,
-    }).eq("user_id", user.id);
-
-    const { error } = await supabase.from("onboarding").update({
       activity_level: activity,
       daily_calorie_target: t.calories,
       protein_target: t.protein_g,
       carbs_target: t.carbs_g,
       fat_target: t.fat_g,
       targets_updated_at: new Date().toISOString(),
-    }).eq("user_id", user.id);
-    if (error) {
-      // Columns may not exist until db/feature-tables.sql is applied.
-      setSaveState(error.message.toLowerCase().includes("column") ? "needs_migration" : "idle");
-      return;
-    }
+    }).eq("user_id", user.id).select("id").single();
+    if(error){setSaveState("failed");return;}
     // Seed a bodyweight point for the adaptive engine (no-op if table absent).
     if (weightKg > 0) {
       await supabase.from("weight_logs").insert({ user_id: user.id, weight_kg: Math.round(weightKg * 10) / 10 }).then(() => {}, () => {});
@@ -216,8 +213,8 @@ export default function MacroCalculatorPage() {
             className="w-full bg-lime/15 border border-lime/40 text-lime font-display font-bold py-3.5 rounded-2xl uppercase tracking-wider hover:bg-lime/25 transition-all disabled:opacity-50">
             {saveState === "saving" ? "Applying…" : saveState === "saved" ? "✓ Applied to Profile" : "Apply to Profile"}
           </button>
-          {saveState === "needs_migration" && (
-            <p className="text-amber-app text-xs text-center">Run <span className="font-mono">db/feature-tables.sql</span> in Supabase to save targets to your profile. The calculator still works in the meantime.</p>
+          {saveState === "failed" && (
+            <p className="text-amber-app text-xs text-center">Could not apply changes. Review your stats and try again.</p>
           )}
           {t.estimated && (
             <p className="text-text-muted text-xs text-center">Fill in your real stats in onboarding for a precise target.</p>

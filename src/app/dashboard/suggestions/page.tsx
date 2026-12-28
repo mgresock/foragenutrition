@@ -1,4 +1,6 @@
 "use client";
+import {cached,cache} from "@/lib/insight-cache";
+import {suggestionSchema} from "@/lib/validation";
 
 import { useEffect, useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -45,7 +47,7 @@ function MacroPill({ label, value, unit, color }: { label: string; value: number
 }
 
 export default function SuggestionsPage() {
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -59,54 +61,19 @@ export default function SuggestionsPage() {
     setLoading(true);
     setError(false);
 
-    if (!force && !extra) {
-      const cached = localStorage.getItem(CACHE_KEY);
-      if (cached) {
-        const { data, ts, date } = JSON.parse(cached);
-        const today = new Date().toISOString().split("T")[0];
-        if (date === today && Date.now() - ts < 24 * 60 * 60 * 1000) {
-          setSuggestions(data);
-          setLoading(false);
-          return;
-        }
-      }
-    }
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setLoading(false); return; }
-
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-    const [{ data: logs }, { data: profile }] = await Promise.all([
-      supabase.from("meal_logs").select("name, calories, protein_g, carbs_g, fat_g, logged_at")
-        .eq("user_id", user.id)
-        .gte("logged_at", sevenDaysAgo.toISOString())
-        .order("logged_at", { ascending: false })
-        .limit(300),
-      // Body stats / prefs live on `onboarding`, not `profiles`.
-      supabase.from("onboarding").select("goals, meals_per_week, weekly_budget, weight_kg").eq("user_id", user.id).single(),
-    ]);
-
-    const profileData = {
-      ...profile,
-      goals: profile?.goals ?? [],
-    };
-
     try {
-      const res = await fetch("/api/daily-suggestions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logs: logs ?? [], profile: profileData, extraContext: extra }),
-      });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      setSuggestions(data);
-      localStorage.setItem(CACHE_KEY, JSON.stringify({
-        data,
-        ts: Date.now(),
-        date: new Date().toISOString().split("T")[0],
-      }));
+      const {data:{user}} = await supabase.auth.getUser();
+      if (!user) throw new Error();
+      const key = CACHE_KEY+":"+user.id;
+      const hit = !force && !extra && cached(key,suggestionSchema);
+      if (hit) setSuggestions(hit);
+      else {
+        const res = await fetch("/api/daily-suggestions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({extraContext:extra})});
+        if(!res.ok) throw new Error();
+        const data = suggestionSchema.parse(await res.json());
+        setSuggestions(data);
+        cache(key,data);
+      }
     } catch {
       setError(true);
     }
@@ -140,7 +107,7 @@ export default function SuggestionsPage() {
           onClick={() => setShowInput((v) => !v)}
         >
           <div>
-            <p className="text-text-primary font-medium text-sm">Tell Forage what you've been eating</p>
+            <p className="text-text-primary font-medium text-sm">Tell Forage what you&apos;ve been eating</p>
             <p className="text-text-muted text-xs mt-0.5">Add context beyond your logged meals for more accurate suggestions</p>
           </div>
           <span className={`text-text-muted text-xs transition-transform flex-shrink-0 ${showInput ? "rotate-180" : ""}`}>▾</span>
@@ -176,7 +143,7 @@ export default function SuggestionsPage() {
 
       {error && !loading && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
-          <p className="text-red-400 text-sm mb-3">Couldn't load suggestions right now.</p>
+          <p className="text-red-400 text-sm mb-3">Couldn&apos;t load suggestions right now.</p>
           <button onClick={() => load(true)} className="text-red-400 text-xs hover:text-red-300 underline">Try again</button>
         </div>
       )}
@@ -187,7 +154,7 @@ export default function SuggestionsPage() {
           <div className="mb-8">
             <div className="flex items-center gap-2 mb-4">
               <div className="w-2 h-2 rounded-full bg-lime animate-pulse-slow" />
-              <h2 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider">Today's Tips</h2>
+              <h2 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider">Today&apos;s Tips</h2>
             </div>
             <div className="space-y-3">
               {suggestions.tips.map((tip, i) => (

@@ -11,6 +11,7 @@ test.skip(!email || !password, "Set E2E_TEST_EMAIL and E2E_TEST_PASSWORD to run 
 
 async function login(page: Page) {
   await page.goto("/");
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await page.getByPlaceholder("you@example.com").fill(email!);
   await page.locator('input[type="password"]').first().fill(password!);
   await page.locator('button[type="submit"]').click();

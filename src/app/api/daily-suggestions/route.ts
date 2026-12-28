@@ -1,3 +1,5 @@
+import {day,shiftDay} from "@/lib/day";
+import {suggestionSchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
@@ -26,7 +28,7 @@ export async function POST(req: NextRequest) {
     const { extraContext } = await req.json().catch(() => ({}));
 
     const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 8);
 
     const [{ data: logs }, { data: profile }] = await Promise.all([
       supabase
@@ -38,14 +40,19 @@ export async function POST(req: NextRequest) {
         .limit(300),
       supabase
         .from("onboarding")
-        .select("goals, weight_kg, weekly_budget")
+        .select("time_zone, goals, weight_kg, weekly_budget")
         .eq("user_id", user.id)
         .single(),
     ]);
+    const zone = profile?.time_zone || "UTC";
+    const today = day(new Date(),zone);
+    const first = shiftDay(today,-6);
+    const week = (logs??[]).filter(l=>day(l.logged_at,zone)>=first && day(l.logged_at,zone)<=today);
 
-    const safeLogs = logs ?? [];
+
+    const safeLogs = week;
     // Average per logged day, not per meal
-    const loggedDays = Math.max(new Set(safeLogs.map((l) => String(l.logged_at).split("T")[0])).size, 1);
+    const loggedDays = Math.max(new Set(safeLogs.map((l) => day(l.logged_at,zone))).size, 1);
     const avgCals = safeLogs.length
       ? Math.round(safeLogs.reduce((s, l) => s + (l.calories ?? 0), 0) / loggedDays)
       : 0;
@@ -59,7 +66,7 @@ export async function POST(req: NextRequest) {
 
     const prompt = `You are a practical gym nutrition coach helping someone eat better without spending a lot.
 
-User context:
+Today is ${today}. User context:
 - Goals: ${goals.length ? goals.join(", ") : "general health"}
 - Weight: ${weight}
 - Weekly grocery budget: ${budget ? `$${budget}` : "not set, assume moderate (~$80/week)"}
@@ -115,7 +122,7 @@ Rules for meals (4 total):
     const text = response.content[0].type === "text" ? response.content[0].text : "";
     const match = text.match(/\{[\s\S]*\}/);
     if (!match) throw new Error("No JSON");
-    return NextResponse.json(JSON.parse(match[0]));
+    return NextResponse.json(suggestionSchema.parse(JSON.parse(match[0])));
   } catch (err) {
     console.error("Daily suggestions error:", err);
     return NextResponse.json({ error: "Failed to generate suggestions" }, { status: 500 });

@@ -26,37 +26,34 @@ const FEATURES_PRO = [
 interface BillingContentProps {
   tier: "free" | "pro";
   aiUsed: number;
+  eligible: boolean;
+  linked: boolean;
 }
 
-export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: BillingContentProps) {
+export function BillingContent({ tier, aiUsed, eligible, linked }: BillingContentProps) {
   const searchParams = useSearchParams();
-  const [tier] = useState<"free" | "pro">(initialTier);
-  const [aiUsed] = useState(initialAiUsed);
+  const [error,setError] = useState("");
   const [plan, setPlan] = useState<"monthly" | "yearly">("monthly");
   const [loading, setLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
 
-  const successMsg = searchParams.get("success") ? "You're now on Pro. Welcome to Forage Pro." : "";
+  const successMsg = searchParams.get("success") === "true" ? tier === "pro" ? "Your Pro plan is active." : "Waiting for payment confirmation. Refresh in a moment." : "";
 
-  const handleUpgrade = async (withTrial = false) => {
-    setLoading(true);
-    const res = await fetch("/api/stripe/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan, trial: withTrial }),
-    });
-    const data = await res.json();
-    if (data.url) window.location.href = data.url;
-    else setLoading(false);
-  };
-
-  const handlePortal = async () => {
-    setPortalLoading(true);
-    const res = await fetch("/api/stripe/portal", { method: "POST" });
-    const data = await res.json();
-    if (data.url) window.location.href = data.url;
-    else setPortalLoading(false);
-  };
+  async function redirectTo(path:string,body?:string) {
+    setError("");
+    try {
+      const res = await fetch("/api/stripe/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body});
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error || "Billing unavailable. Please retry.");
+      window.location.assign(data.url);
+    } catch(e) {
+      setError(e instanceof Error ? e.message : "Please retry.");
+      setLoading(false);
+      setPortalLoading(false);
+    }
+  }
+  const handleUpgrade = (trial:boolean) => {setLoading(true);return redirectTo("checkout",JSON.stringify({plan,trial}));};
+  const handlePortal = () => {setPortalLoading(true);return redirectTo("portal");};
 
   const aiRemaining = Math.max(0, 15 - aiUsed);
   const aiPct = Math.min(100, (aiUsed / 15) * 100);
@@ -67,8 +64,9 @@ export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: Bil
         <Link href="/dashboard/settings" className="text-text-muted text-sm hover:text-text-secondary transition-colors">← Settings</Link>
       </div>
       <h1 className="font-display font-black text-3xl text-text-primary mb-1">Plan & Billing</h1>
-      <p className="text-text-secondary text-sm mb-8">Manage your subscription and see what's included.</p>
+      <p className="text-text-secondary text-sm mb-8">Manage your subscription and see what&apos;s included.</p>
 
+      {error && <p className="mb-4 text-red-400" role="alert">{error}</p>}
       {successMsg && (
         <div className="mb-6 px-4 py-3 bg-lime/10 border border-lime/30 rounded-xl text-lime text-sm font-medium">
           {successMsg}
@@ -91,7 +89,7 @@ export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: Bil
             )}
           </div>
         </div>
-        {tier === "pro" && (
+        {linked && (
           <button onClick={handlePortal} disabled={portalLoading}
             className="text-xs text-text-secondary hover:text-text-primary border border-border hover:border-border-bright px-3 py-1.5 rounded-lg transition-all disabled:opacity-50">
             {portalLoading ? "Opening…" : "Manage →"}
@@ -108,7 +106,7 @@ export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: Bil
           </div>
           <div className="h-1.5 bg-canvas rounded-full overflow-hidden">
             <div className="h-full rounded-full transition-all"
-              style={{ width: `${aiPct}%`, background: aiPct >= 100 ? "#ef4444" : aiPct >= 80 ? "#FF9F0A" : "#2f9e44" }} />
+              style={{ width: `${aiPct}%`, background: aiPct >= 100 ? "#ef4444" : aiPct >= 80 ? "#FF9F0A" : "#c1f56c" }} />
           </div>
           {aiRemaining === 0 && (
             <p className="text-red-400 text-xs mt-2">Limit reached — upgrade to keep using AI features</p>
@@ -123,7 +121,7 @@ export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: Bil
             <button key={p} onClick={() => setPlan(p)}
               className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${plan === p ? "bg-lime text-canvas font-semibold" : "text-text-secondary hover:text-text-primary"}`}>
               {p === "monthly" ? "Monthly" : "Yearly"}
-              {p === "yearly" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 bg-lime/20 text-lime rounded-full">Save 27%</span>}
+              {p === "yearly" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 bg-canvas text-lime rounded-full">Save 27%</span>}
             </button>
           ))}
         </div>
@@ -137,7 +135,7 @@ export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: Bil
             <p className="font-display font-bold text-text-primary text-sm">Free</p>
             {tier === "free" && <span className="text-[10px] px-2 py-0.5 bg-surface border border-border rounded-full text-text-muted">Current</span>}
           </div>
-          <p className="num font-display font-black text-3xl text-text-primary mb-4">$0<span className="text-text-muted text-sm font-normal">/mo</span></p>
+          <p className="num font-display font-black text-3xl text-text-primary mb-4">$0{tier !== "pro" && <span className="text-text-muted text-sm font-normal">/mo</span>}</p>
           <div className="space-y-2">
             {FEATURES_FREE.map((f) => (
               <div key={f} className="flex items-center gap-2 text-xs text-text-secondary">
@@ -157,8 +155,8 @@ export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: Bil
             {tier === "pro" && <span className="text-[10px] px-2 py-0.5 bg-lime/10 border border-lime/20 rounded-full text-lime mr-10">Current</span>}
           </div>
           <p className="num font-display font-black text-3xl text-lime mb-4">
-            {plan === "monthly" || tier === "pro" ? "$7.99" : "$5.83"}
-            <span className="text-text-muted text-sm font-normal">/mo</span>
+            {tier === "pro" ? "Active" : plan === "monthly" ? "$7.99" : "$5.83"}
+            {tier !== "pro" && <span className="text-text-muted text-sm font-normal">/mo</span>}
             {plan === "yearly" && tier === "free" && <span className="text-text-muted text-xs font-normal ml-1">billed $69.99/yr</span>}
           </p>
           <div className="space-y-2 mb-4">
@@ -174,10 +172,10 @@ export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: Bil
                 className="w-full py-2.5 bg-lime text-canvas font-display font-bold text-sm rounded-xl hover:bg-lime-glow transition-all shadow-lime-sm disabled:opacity-50">
                 {loading ? "Redirecting…" : "Upgrade to Pro →"}
               </button>
-              <button onClick={() => handleUpgrade(true)} disabled={loading}
+              {eligible && <button onClick={() => handleUpgrade(true)} disabled={loading}
                 className="w-full mt-2 py-2 text-lime text-xs hover:text-lime-glow transition-colors text-center">
-                Start 7-day free trial
-              </button>
+                Try 7 days free, then {plan === "monthly" ? "$7.99/month" : "$69.99/year"}
+              </button>}
             </>
           )}
         </div>
@@ -186,7 +184,7 @@ export function BillingContent({ tier: initialTier, aiUsed: initialAiUsed }: Bil
       <p className="text-text-muted text-xs text-center">
         {tier === "free"
           ? "Secure checkout via Stripe · Cancel anytime · No hidden fees"
-          : "To cancel or update payment method, click Manage above"}
+          : !linked ? "Pro access is included with your account." : "To cancel or update payment method, click Manage above"}
       </p>
     </div>
   );

@@ -10,14 +10,14 @@ export default function PrivacyPage() {
             <ForageLogo size={24} />
           </Link>
           <h1 className="font-display font-black text-3xl mb-2">Privacy Policy</h1>
-          <p className="text-text-muted text-sm">Last updated: May 15, 2025</p>
+          <p className="text-text-muted text-sm">Last updated: December 28, 2026</p>
         </div>
 
         <div className="prose prose-sm max-w-none space-y-8 text-text-secondary leading-relaxed">
 
           <section>
             <h2 className="font-display font-bold text-text-primary text-lg mb-3">1. Overview</h2>
-            <p>Forage ("we," "us," "our") takes your privacy seriously. This Privacy Policy explains what personal data we collect, how we use it, and your rights regarding that data. By using Forage you consent to the practices described here. If you do not agree, please do not use the Service.</p>
+            <p>Forage (&quot;we,&quot; &quot;us,&quot; &quot;our&quot;) takes your privacy seriously. This Privacy Policy explains what personal data we collect, how we use it, and your rights regarding that data. By using Forage you consent to the practices described here. If you do not agree, please do not use the Service.</p>
           </section>
 
           <section>
@@ -43,6 +43,7 @@ export default function PrivacyPage() {
             <h3 className="font-semibold text-text-primary mb-2 mt-4">Nutrition & Activity Data</h3>
             <ul className="list-disc pl-5 space-y-1">
               <li>Meal logs: food name, calories, macronutrients, date/time, and source (manual or AI photo)</li>
+              <li>Optional profile photos are public to anyone who has their image link.</li>
               <li>Food photos uploaded for AI analysis</li>
               <li>Grocery lists and individual grocery items</li>
               <li>Grocery AI chat message history</li>
@@ -67,7 +68,7 @@ export default function PrivacyPage() {
             <h2 className="font-display font-bold text-text-primary text-lg mb-3">3. How We Use Your Data</h2>
             <ul className="list-disc pl-5 space-y-2">
               <li><strong className="text-text-primary">To provide the Service:</strong> Your health stats, goals, and budget are used to personalize AI grocery recommendations, calorie targets, and macro goals.</li>
-              <li><strong className="text-text-primary">AI processing:</strong> Food photos, receipt images, and chat messages are sent to Anthropic's Claude API for analysis. Anthropic processes this data under their own privacy policy.</li>
+              <li><strong className="text-text-primary">AI processing:</strong> Food photos, receipt images, and chat messages are sent to Anthropic&apos;s Claude API for analysis. Anthropic processes this data under their own privacy policy.</li>
               <li><strong className="text-text-primary">To store your data securely:</strong> All data is stored in Supabase (PostgreSQL) with row-level security ensuring only you can access your own data.</li>
               <li><strong className="text-text-primary">To improve the Service:</strong> We may analyze aggregated, anonymized usage patterns to improve features. We do not sell or share identifiable personal data for this purpose.</li>
               <li><strong className="text-text-primary">To communicate with you:</strong> If you opt in to notifications, we may send meal reminders or product updates. You can opt out at any time.</li>
@@ -81,7 +82,7 @@ export default function PrivacyPage() {
               <li>Health data is stored encrypted at rest in our database.</li>
               <li>Health data is never sold to third parties, advertisers, or data brokers.</li>
               <li>Health data is only used to personalize your in-app experience.</li>
-              <li>Food photos and receipt images are processed by Anthropic's API and stored in private cloud storage accessible only to your account. They are not used to train AI models without explicit consent.</li>
+              <li>Food photos and receipt images are processed by Anthropic&apos;s API and stored in private cloud storage accessible only to your account. They are not used to train AI models without explicit consent.</li>
               <li>We do not share health data with insurance companies, employers, or healthcare providers.</li>
             </ul>
           </section>
@@ -91,7 +92,7 @@ export default function PrivacyPage() {
             <p className="mb-3">We do not sell your personal data. We share data only as follows:</p>
             <ul className="list-disc pl-5 space-y-2">
               <li><strong className="text-text-primary">Supabase:</strong> Our database and authentication provider. Data is stored on Supabase infrastructure. See supabase.com/privacy.</li>
-              <li><strong className="text-text-primary">Anthropic:</strong> Food photos, receipt images, and chat messages are sent to Anthropic's API for AI analysis. Anthropic's data use policy governs this processing. See anthropic.com/privacy.</li>
+              <li><strong className="text-text-primary">Anthropic:</strong> Food photos, receipt images, and chat messages are sent to Anthropic&apos;s API for AI analysis. Anthropic&apos;s data use policy governs this processing. See anthropic.com/privacy.</li>
               <li><strong className="text-text-primary">Google:</strong> If you sign in with Google, Google shares your email and profile with us per their OAuth process. See google.com/privacy.</li>
               <li><strong className="text-text-primary">Legal requirements:</strong> We may disclose data if required by law, court order, or to protect the rights and safety of our users or others.</li>
               <li><strong className="text-text-primary">Business transfers:</strong> If Forage is acquired or merged, your data may transfer to the new entity, which will be bound by this Privacy Policy.</li>
@@ -115,7 +116,7 @@ export default function PrivacyPage() {
             <ul className="list-disc pl-5 space-y-2">
               <li><strong className="text-text-primary">Access:</strong> Request a copy of all personal data we hold about you.</li>
               <li><strong className="text-text-primary">Correction:</strong> Request correction of inaccurate data.</li>
-              <li><strong className="text-text-primary">Deletion:</strong> Request deletion of your account and all associated data ("right to be forgotten").</li>
+              <li><strong className="text-text-primary">Deletion:</strong> Request deletion of your account and all associated data (&quot;right to be forgotten&quot;).</li>
               <li><strong className="text-text-primary">Portability:</strong> Request your data in a machine-readable format.</li>
               <li><strong className="text-text-primary">Objection:</strong> Object to certain processing of your data.</li>
               <li><strong className="text-text-primary">Withdraw consent:</strong> Withdraw consent for optional data processing at any time.</li>
@@ -142,7 +143,7 @@ export default function PrivacyPage() {
               <li><strong className="text-text-primary">Legitimate interests:</strong> To improve the Service and prevent fraud.</li>
               <li><strong className="text-text-primary">Consent:</strong> For optional features such as notifications and processing of special category data (health information).</li>
             </ul>
-            <p className="mt-3">You have the right to lodge a complaint with your local data protection authority. Our data may be stored on servers in the United States; we rely on Supabase's data processing agreements to ensure adequate protection for cross-border transfers.</p>
+            <p className="mt-3">You have the right to lodge a complaint with your local data protection authority. Our data may be stored on servers in the United States; we rely on Supabase&apos;s data processing agreements to ensure adequate protection for cross-border transfers.</p>
           </section>
 
           <section>
@@ -151,13 +152,13 @@ export default function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="font-display font-bold text-text-primary text-lg mb-3">11. Children's Privacy</h2>
+            <h2 className="font-display font-bold text-text-primary text-lg mb-3">11. Children&apos;s Privacy</h2>
             <p>Forage is not directed at children under 13. We do not knowingly collect personal information from children under 13. If you believe a child under 13 has provided us data, contact us immediately at <span className="text-lime">privacy@forage.app</span> and we will delete the information promptly.</p>
           </section>
 
           <section>
             <h2 className="font-display font-bold text-text-primary text-lg mb-3">12. Security</h2>
-            <p>We implement industry-standard security measures including encrypted data storage, row-level security on all database tables (each user can only access their own data), secure HTTPS transmission, and private cloud storage for uploaded files. However, no system is 100% secure. We cannot guarantee absolute security and are not responsible for unauthorized access resulting from factors outside our control.</p>
+            <p>We implement industry-standard security measures including encrypted data storage, row-level security on all database tables (each user can only access their own data), secure HTTPS transmission, and private cloud storage for food photos and receipts. However, no system is 100% secure. We cannot guarantee absolute security and are not responsible for unauthorized access resulting from factors outside our control.</p>
           </section>
 
           <section>

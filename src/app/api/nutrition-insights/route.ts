@@ -1,3 +1,5 @@
+import {day,shiftDay} from "@/lib/day";
+import {insightSchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
@@ -23,7 +25,7 @@ export async function POST(req: NextRequest) {
 
     // Fetch logs and profile from DB server-side — never trust client-supplied data
     const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 8);
 
     const [{ data: logs }, { data: profile }] = await Promise.all([
       supabase
@@ -35,17 +37,22 @@ export async function POST(req: NextRequest) {
         .limit(300),
       supabase
         .from("onboarding")
-        .select("goals, weight_kg, age, sex")
+        .select("time_zone, goals, weight_kg, age, sex")
         .eq("user_id", user.id)
         .single(),
     ]);
+    const zone = profile?.time_zone || "UTC";
+    const today = day(new Date(),zone);
+    const first = shiftDay(today,-6);
+    const week = (logs??[]).filter(l=>day(l.logged_at,zone)>=first && day(l.logged_at,zone)<=today);
+
 
     const prompt = `You are a gym nutrition coach. Analyze this user's recent meal tracking data and give them 3 specific, actionable insights.
 
 User profile: ${JSON.stringify(profile || {})}
 
 Recent meal logs (last 7 days):
-${JSON.stringify(logs || [])}
+${JSON.stringify(week.map(l=>({...l,local_day:day(l.logged_at,zone)})))}
 
 Return ONLY valid JSON, no other text:
 {
@@ -74,7 +81,7 @@ Rules:
     const text = response.content[0].type === "text" ? response.content[0].text : "";
     const match = text.match(/\{[\s\S]*\}/);
     const parsed = JSON.parse(match ? match[0] : text);
-    return NextResponse.json(parsed);
+    return NextResponse.json(insightSchema.parse(parsed));
   } catch (err) {
     console.error("Insights error:", err);
     return NextResponse.json({ error: "Failed to generate insights" }, { status: 500 });

@@ -15,7 +15,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ siz
         style={{
           width: size,
           height: size,
-          background: "#2f9e44",
+          background: "#101510",
           borderRadius: radius,
           display: "flex",
           alignItems: "center",
@@ -25,35 +25,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ siz
         <svg
           width={size * 0.58}
           height={size * 0.58}
-          viewBox="0 0 32 32"
-          fill="none"
-        >
-          {/* Left leaf */}
-          <path
-            d="M16 26 C16 26 7 21 7 13 C7 8.5 10 6 16 9"
-            stroke="white"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {/* Right leaf */}
-          <path
-            d="M16 20 C16 20 22 16.5 22 11 C22 8 20 6.5 16 9"
-            stroke="white"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeOpacity="0.85"
-          />
-          {/* Stem */}
-          <path
-            d="M16 9 L16 26"
-            stroke="white"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-          />
-          {/* Root dot */}
-          <circle cx="16" cy="26" r="1.8" fill="white" />
+          viewBox="0 0 36 36" fill="#c1f56c">
+          <path d="M3 17C3 7 9 2 19 2h15c-1 9-7 15-17 15H3Z"/>
+          <path d="M3 34V20h23c-2 6-7 9-13 9H9l-2 5Z"/>
         </svg>
       </div>
     ),

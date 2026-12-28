@@ -49,7 +49,7 @@ const RECOMMENDED = [
 ];
 
 export default function SupplementsPage() {
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
   const [supplements, setSupplements] = useState<Supplement[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -65,17 +65,18 @@ export default function SupplementsPage() {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data } = await supabase
+      const { data,error } = await supabase
         .from("supplements")
         .select("id, name, dose, frequency, timing, active")
         .eq("user_id", user.id)
         .order("created_at")
         .limit(200);
+      if (error) setAddError("Could not load supplements. Refresh to retry.");
       if (data) setSupplements(data);
       setLoading(false);
     };
     load();
-  }, []);
+  }, [supabase]);
 
   const addSupplement = async (overrides?: { name: string; dose: string; timing: string; frequency: string }) => {
     const n = overrides?.name ?? name.trim();
@@ -96,23 +97,11 @@ export default function SupplementsPage() {
       active: true,
     };
 
-    let { data, error } = await supabase
+    const { data, error } = await supabase
       .from("supplements")
       .insert(payload)
       .select("id, name, dose, frequency, timing, active")
       .single();
-
-    // If frequency column doesn't exist yet, retry without it
-    if (error?.message?.includes("frequency")) {
-      const { frequency: _freq, ...payloadWithoutFreq } = payload;
-      const retry = await supabase
-        .from("supplements")
-        .insert(payloadWithoutFreq)
-        .select("id, name, dose, timing, active")
-        .single();
-      data = retry.data ? { frequency: "once daily", ...retry.data } : null;
-      error = retry.error;
-    }
 
     if (!error && data) {
       setSupplements((prev) => [...prev, data]);
@@ -125,12 +114,16 @@ export default function SupplementsPage() {
   };
 
   const toggleActive = async (id: string, active: boolean) => {
-    await supabase.from("supplements").update({ active: !active }).eq("id", id);
+    const {error} = await supabase.from("supplements").update({ active: !active }).eq("id", id).select("id").single();
+    if(error) {setAddError("Could not save that change. Please retry.");return;}
+    setAddError("");
     setSupplements((prev) => prev.map((s) => s.id === id ? { ...s, active: !active } : s));
   };
 
   const deleteSupplement = async (id: string) => {
-    await supabase.from("supplements").delete().eq("id", id);
+    const {error} = await supabase.from("supplements").delete().eq("id", id).select("id").single();
+    if(error) {setAddError("Could not save that change. Please retry.");return;}
+    setAddError("");
     setSupplements((prev) => prev.filter((s) => s.id !== id));
   };
 

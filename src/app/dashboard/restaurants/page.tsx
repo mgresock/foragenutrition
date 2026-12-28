@@ -1,4 +1,5 @@
 "use client";
+import NextImage from "next/image";
 
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -139,7 +140,7 @@ function NearbyCard({ r, onSelect }: { r: NearbyRestaurant; onSelect: (name: str
 }
 
 export default function RestaurantsPage() {
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
 
   // User prefs
   const [goals, setGoals] = useState<string[]>([]);
@@ -242,7 +243,7 @@ export default function RestaurantsPage() {
       if (zip) setDiscoverZip(zip);
     };
     load();
-  }, []);
+  }, [supabase]);
 
   const discoverNearby = () => fetchNearby(discoverZip);
 
@@ -347,9 +348,9 @@ export default function RestaurantsPage() {
               value={discoverZip}
               onChange={(e) => setDiscoverZip(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && discoverNearby()}
-              placeholder="or enter ZIP code"
+              placeholder="ZIP code" aria-label="ZIP code"
               maxLength={10}
-              className="flex-1 bg-surface border border-border rounded-xl px-4 py-3 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50 transition-all font-mono"
+              className="min-w-0 flex-1 bg-surface border border-border rounded-xl px-4 py-3 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50 transition-all font-mono"
             />
             <button
               onClick={discoverNearby}
@@ -363,7 +364,7 @@ export default function RestaurantsPage() {
           </div>
 
           {/* Filter pills */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {(["all", "healthy", "moderate"] as const).map((f) => (
               <button
                 key={f}
@@ -519,7 +520,7 @@ export default function RestaurantsPage() {
                     </Link>
                   ) : menuImagePreview ? (
                     <div className="relative">
-                      <img src={menuImagePreview} alt="Menu" className="w-full max-h-48 object-cover rounded-xl border border-lime/30" />
+                      <NextImage unoptimized width={640} height={480} src={menuImagePreview} alt="Menu" className="w-full max-h-48 object-cover rounded-xl border border-lime/30" />
                       <button
                         onClick={() => { setMenuImageBase64(null); setMenuImagePreview(null); }}
                         className="absolute top-2 right-2 w-6 h-6 rounded-full bg-canvas/80 border border-border text-text-muted hover:text-red-400 text-xs flex items-center justify-center transition-colors"

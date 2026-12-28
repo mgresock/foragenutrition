@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { day } from "@/lib/day";
+import { receiptSchema } from "@/lib/validation";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
@@ -18,7 +20,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 };
 
 export default function ReceiptsPage() {
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [selected, setSelected] = useState<Receipt | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -27,22 +29,25 @@ export default function ReceiptsPage() {
   const [userEmail, setUserEmail] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const loadReceipts = async () => {
+  const loadReceipts = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     setUserEmail(user.email ?? "");
     const { data: profile } = await supabase.from("profiles").select("subscription_tier").eq("id", user.id).single();
     setUserTier((profile?.subscription_tier as "free" | "pro") ?? "free");
-    const { data } = await supabase.from("receipts").select("*").eq("user_id", user.id).order("scanned_at", { ascending: false }).limit(100);
-    if (data) { setReceipts(data); if (data.length > 0 && !selected) loadReceiptWithItems(data[0]); }
-  };
+    const rows:Receipt[] = [];
+    for (;;) {
+      const {data,error} = await supabase.from("receipts").select("*,items:receipt_items(*)")
+        .eq("user_id",user.id).order("scanned_at",{ascending:false}).order("id").range(rows.length,rows.length+99);
+      if (error) {setScanError("Could not load receipts. Refresh to retry.");return;}
+      rows.push(...data);
+      if (data.length<100) break;
+    }
+    setReceipts(rows);
+    setSelected(rows[0]??null);
+  },[supabase]);
 
-  const loadReceiptWithItems = async (receipt: Receipt) => {
-    const { data: items } = await supabase.from("receipt_items").select("*").eq("receipt_id", receipt.id);
-    setSelected({ ...receipt, items: items || [] });
-  };
-
-  useEffect(() => { loadReceipts(); }, []);
+  useEffect(() => { loadReceipts(); }, [loadReceipts]);
 
   const handleScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -53,52 +58,40 @@ export default function ReceiptsPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setScanning(false); return; }
 
-    // Upload image to Storage
-    const ext = file.name.split(".").pop();
-    const imagePath = `${user.id}/${Date.now()}.${ext}`;
-    await supabase.storage.from("receipt-images").upload(imagePath, file);
-
-    // Call AI to parse receipt
-    const formData = new FormData();
-    formData.append("image", await shrinkImage(file));
-    const res = await fetch("/api/scan-receipt", { method: "POST", body: formData }).catch(() => null);
-    const parsed = await res?.json().catch(() => null);
-    if (!res?.ok || !parsed) {
-      // Don't save a blank "$0 Unknown Store" receipt when the scan failed
-      setScanError(parsed?.error || "Couldn't read that receipt. Try again with a clearer photo.");
-      setScanning(false);
-      return;
-    }
-
-    // Save receipt to DB
-    const { data: newReceipt, error } = await supabase.from("receipts").insert({
-      user_id: user.id,
-      store: parsed.store || "Unknown Store",
-      receipt_date: new Date().toISOString().split("T")[0],
-      total: parsed.total || 0,
-      image_path: imagePath,
-      ai_insight: parsed.aiInsight || "",
-    }).select().single();
-
-    if (!error && newReceipt && parsed.items?.length) {
-      await supabase.from("receipt_items").insert(
-        parsed.items.map((item: { name: string; price: number; category: string; healthy: boolean | null }) => ({
-          receipt_id: newReceipt.id,
-          name: item.name,
-          price: item.price,
-          category: item.category,
-          healthy: item.healthy,
-        }))
-      );
-    }
-
-    await loadReceipts();
-    if (newReceipt) loadReceiptWithItems({ ...newReceipt, items: parsed.items || [] });
-    setScanning(false);
+    e.target.value = "";
+    try {
+      const image = await shrinkImage(file);
+      if(image.size>4200000) throw new Error("Choose a smaller image.");
+      const formData = new FormData();
+      formData.append("image",image);
+      const res = await fetch("/api/scan-receipt",{method:"POST",body:formData});
+      const json = await res.json();
+      const result = receiptSchema.safeParse(json);
+      if (!res.ok || !result.success) throw new Error(json.error || "Try a clearer photo of your receipt.");
+      const store = supabase.storage.from("receipt-images");
+      const path = user.id+"/"+crypto.randomUUID()+"."+image.type.split("/")[1];
+      const uploaded = await store.upload(path,image);
+      if(uploaded.error) throw new Error("Could not upload the receipt. Please retry.");
+      const {data,error} = await supabase.rpc("save_scanned_receipt",{
+        p_receipt:result.data,p_path:path,p_date:result.data.date || day()
+      });
+      if (error || !data) {
+        const check = await supabase.from("receipts").select("id").eq("image_path",path).maybeSingle();
+        if(check.error) throw new Error("Could not confirm this scan. Refresh before retrying.");
+        if(!check.data) {
+          const cleanup = await store.remove([path]);
+          throw new Error(cleanup.error ? "Save failed. Contact support to remove the image." : "Receipt was not saved. Please retry.");
+        }
+      }
+      await loadReceipts();
+    } catch(err) {
+      setScanError(err instanceof Error ? err.message : "Scan failed. Please try again.");
+    } finally {setScanning(false);}
   };
 
-  const monthlyTotal = receipts.reduce((s, r) => s + r.total, 0);
-  const allItems = receipts.flatMap((r) => r.items || []);
+  const month = receipts.filter(r=>r.receipt_date?.slice(0,7)===day().slice(0,7));
+  const monthlyTotal = month.reduce((s,r)=>s+Number(r.total),0);
+  const allItems = month.flatMap(r=>r.items??[]).filter(i=>i.healthy!==null);
   const healthyPct = allItems.length ? Math.round((allItems.filter((i) => i.healthy === true).length / allItems.length) * 100) : 0;
 
   return (
@@ -112,8 +105,8 @@ export default function ReceiptsPage() {
       <div className="grid grid-cols-3 gap-3 mb-6">
         {[
           { label: "Month Spend", value: `$${monthlyTotal.toFixed(2)}`, color: "text-text-primary" },
-          { label: "Receipts", value: receipts.length, color: "text-text-primary" },
-          { label: "Healthy Items", value: `${healthyPct}%`, color: "text-lime" },
+          { label: "This month", value: month.length, color: "text-text-primary" },
+          { label: "Healthy Items", value: allItems.length ? `${healthyPct}%` : "—", color: "text-lime" },
         ].map((s) => (
           <div key={s.label} className="bg-card border border-border rounded-xl p-4">
             <p className="text-text-muted text-xs uppercase tracking-wider mb-1">{s.label}</p>
@@ -157,12 +150,12 @@ export default function ReceiptsPage() {
           )}
 
           {receipts.map((receipt) => (
-            <button key={receipt.id} onClick={() => loadReceiptWithItems(receipt)}
+            <button key={receipt.id} onClick={() => setSelected(receipt)}
               className={`w-full text-left p-4 rounded-2xl border transition-all ${selected?.id === receipt.id ? "bg-lime/10 border-lime/30" : "bg-card border-border hover:border-border-bright"}`}>
               <div className="flex items-start justify-between mb-2">
                 <div>
                   <p className="font-display font-bold text-text-primary text-sm">{receipt.store}</p>
-                  <p className="text-text-muted text-xs mt-0.5">{new Date(receipt.receipt_date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+                  <p className="text-text-muted text-xs mt-0.5">{new Date(receipt.receipt_date+"T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
                 </div>
                 <span className="num font-display font-bold text-text-primary text-lg">${receipt.total.toFixed(2)}</span>
               </div>
@@ -176,7 +169,7 @@ export default function ReceiptsPage() {
               <div className="p-5 border-b border-border flex items-start justify-between">
                 <div>
                   <h2 className="font-display font-black text-xl text-text-primary">{selected.store}</h2>
-                  <p className="text-text-muted text-sm mt-0.5">{new Date(selected.receipt_date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+                  <p className="text-text-muted text-sm mt-0.5">{new Date(selected.receipt_date+"T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
                 </div>
                 <span className="num font-display font-black text-2xl text-lime">${selected.total.toFixed(2)}</span>
               </div>

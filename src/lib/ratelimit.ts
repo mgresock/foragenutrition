@@ -1,5 +1,5 @@
 import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+import { Redis } from "@upstash/redis/cloudflare";
 
 // Rate limiting is backed by Upstash Redis so it works across Vercel's
 // stateless serverless/edge instances. If the env vars aren't set (e.g. local

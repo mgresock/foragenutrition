@@ -48,12 +48,29 @@ const DEFAULTS = { sex: "male" as Sex, age: 28, height_cm: 178, weight_kg: 80, a
 
 // Normalize a free-text/array goal (from onboarding.goals) into a GoalKey.
 export function goalFromGoals(goals: unknown): GoalKey {
-  const text = (Array.isArray(goals) ? goals.join(" ") : String(goals ?? "")).toLowerCase();
-  if (/(lose|cut|lean out|shred|fat loss|deficit)/.test(text)) return "cut";
-  if (/(gain|bulk|build|muscle|mass|grow|surplus|strength)/.test(text)) return "bulk";
+  for (const raw of Array.isArray(goals) ? goals : [goals]) {
+    const text = String(raw??"").toLowerCase().replace(/[_-]+/g," ");
+    if (/maintain|maintenance/.test(text)) return "maintain";
+    if (/lose|cut|lean out|shred|fat loss|deficit/.test(text)) return "cut";
+    if (/gain|bulk|build|muscle|mass|grow|surplus|strength/.test(text)) return "bulk";
+  }
   return "maintain";
 }
 
+const primary:Record<string,string> = {cut:"fat_loss",lose:"fat_loss",fat_loss:"fat_loss",bulk:"muscle_gain",gain:"muscle_gain",muscle_gain:"muscle_gain",maintain:"maintain"};
+export function withGoal(values:string[],id:string) {
+  const saved=primary[id];
+  return saved ? [saved,...values.filter(v=>!primary[v])] : [...values,id];
+}
+export function normalizeGoals(values:string[]) {
+  const id=values.find(v=>primary[v]);
+  return id?withGoal(values,id):values;
+}
+export function toggleGoal(values:string[],id:string) {
+  return values.includes(id) ? values.filter(v=>v!==id) : withGoal(values,id);
+}
+
+export const resetTargets = {daily_calorie_target:null,protein_target:null,carbs_target:null,fat_target:null,targets_updated_at:null};
 function clampNum(v: unknown, min: number, max: number, fallback: number): number {
   const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
   return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
