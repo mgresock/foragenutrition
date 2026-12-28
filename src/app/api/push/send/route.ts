@@ -15,7 +15,9 @@ export async function GET(req: NextRequest) {
   const pub = process.env.VAPID_PUBLIC_KEY;
   const priv = process.env.VAPID_PRIVATE_KEY;
   if (!pub || !priv) return NextResponse.json({ skipped: "VAPID keys not configured" });
-  webpush.setVapidDetails(`mailto:${process.env.VAPID_SUBJECT || "hello@foragenutrition.app"}`, pub, priv);
+  // Accept VAPID_SUBJECT with or without its scheme (.env.local.example includes it).
+  const subject = process.env.VAPID_SUBJECT || "hello@foragenutrition.app";
+  webpush.setVapidDetails(/^(mailto|https):/i.test(subject) ? subject : `mailto:${subject}`, pub, priv);
 
   let subs: { id: string; user_id: string; endpoint: string; p256dh: string; auth: string }[] = [];
   try {

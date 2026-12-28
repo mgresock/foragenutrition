@@ -5,9 +5,10 @@ import { NextRequest, NextResponse } from "next/server";
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
+  const tokenHash = searchParams.get("token_hash"); // password-reset emails
   const next = searchParams.get("next"); // e.g. /auth/update-password
 
-  if (code) {
+  if (code || tokenHash) {
     const cookieStore = await cookies();
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -24,11 +25,15 @@ export async function GET(request: NextRequest) {
       }
     );
 
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { error } = tokenHash
+      ? await supabase.auth.verifyOtp({ type: "recovery", token_hash: tokenHash })
+      : await supabase.auth.exchangeCodeForSession(code!);
     if (!error) {
       // If there's an explicit next param (e.g. password reset), use it
       if (next) {
-        return NextResponse.redirect(new URL(next, origin));
+        // Same-origin only — `next` comes from the URL and could point anywhere
+        const target = new URL(next, origin);
+        return NextResponse.redirect(target.origin === origin ? target : new URL("/dashboard", origin));
       }
 
       const { data: { user } } = await supabase.auth.getUser();

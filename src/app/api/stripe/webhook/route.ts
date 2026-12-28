@@ -3,12 +3,21 @@ import { getStripe } from "@/lib/stripe";
 import { adminSupabase } from "@/lib/supabase/admin";
 import Stripe from "stripe";
 
-async function setTier(customerId: string, tier: "free" | "pro") {
-  await adminSupabase
+// Throws on a DB error so the webhook returns 500 and Stripe retries. Returning
+// 200 here would silently lose the event (paid but still on Free).
+async function updateProfile(
+  customerId: string,
+  fields: { subscription_tier: "free" | "pro"; stripe_subscription_id?: string | null }
+) {
+  const { error } = await adminSupabase
     .from("profiles")
-    .update({ subscription_tier: tier })
+    .update(fields)
     .eq("stripe_customer_id", customerId);
+  if (error) throw new Error(`Profile update failed: ${error.message}`);
 }
+
+const setTier = (customerId: string, tier: "free" | "pro") =>
+  updateProfile(customerId, { subscription_tier: tier });
 
 export async function POST(req: NextRequest) {
   const body = await req.text();
@@ -27,10 +36,7 @@ export async function POST(req: NextRequest) {
       const session = event.data.object as Stripe.Checkout.Session;
       const customerId = session.customer as string;
       if (customerId) {
-        await adminSupabase
-          .from("profiles")
-          .update({ subscription_tier: "pro", stripe_subscription_id: session.subscription as string })
-          .eq("stripe_customer_id", customerId);
+        await updateProfile(customerId, { subscription_tier: "pro", stripe_subscription_id: session.subscription as string });
       }
       break;
     }
@@ -44,10 +50,7 @@ export async function POST(req: NextRequest) {
 
     case "customer.subscription.deleted": {
       const sub = event.data.object as Stripe.Subscription;
-      await adminSupabase
-        .from("profiles")
-        .update({ subscription_tier: "free", stripe_subscription_id: null })
-        .eq("stripe_customer_id", sub.customer as string);
+      await updateProfile(sub.customer as string, { subscription_tier: "free", stripe_subscription_id: null });
       break;
     }
 

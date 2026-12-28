@@ -53,7 +53,9 @@ begin
       'friend_code'
     );
 
-  execute 'revoke update on public.profiles from anon, authenticated';
+  -- INSERT too: otherwise a user with no profile row could create one as 'pro'.
+  -- Rows are created by the handle_new_user trigger, never by the browser.
+  execute 'revoke insert, update on public.profiles from anon, authenticated';
   execute format('grant update (%s) on public.profiles to authenticated', safe_cols);
 end $$;
 

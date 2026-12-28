@@ -57,7 +57,8 @@ function normalize(p: {
   const calories = num(n[`energy-kcal_${basis}`]) ?? (basis === "serving" ? num(n["energy-kcal_100g"]) : undefined);
   if (calories == null) return null; // skip items with no calorie data — not useful to log
 
-  const sodiumG = k("sodium") ?? k("salt"); // salt is sometimes the only field; rough but better than nothing
+  const saltG = k("salt"); // sometimes the only field; salt is 2.5x sodium by weight
+  const sodiumG = k("sodium") ?? (saltG != null ? saltG / 2.5 : undefined);
   const round = (v: number | undefined, d = 1) => (v == null ? undefined : Math.round(v * 10 ** d) / 10 ** d);
 
   return {

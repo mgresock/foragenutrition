@@ -91,7 +91,7 @@ create index if not exists idx_meal_templates_user on public.meal_templates (use
 -- table owner's rights (service role calls it; bypasses column locks).
 create or replace function public.increment_ai_usage(p_user_id uuid, p_month_start timestamptz, p_limit int)
 returns table(allowed boolean, used int)
-language plpgsql security definer as $$
+language plpgsql security definer set search_path = '' as $$
 declare cur int;
 begin
   update public.profiles
@@ -107,3 +107,8 @@ begin
     return query select true, cur + 1;
   end if;
 end; $$;
+
+-- Functions are callable by every role by default. Without this, any logged-in
+-- user could reset their own AI quota (or burn someone else's) from the browser.
+revoke execute on function public.increment_ai_usage(uuid, timestamptz, int) from public, anon, authenticated;
+grant execute on function public.increment_ai_usage(uuid, timestamptz, int) to service_role;

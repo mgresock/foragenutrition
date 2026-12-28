@@ -57,14 +57,17 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (error || !data?.properties?.action_link) {
+    if (error || !data?.properties?.hashed_token) {
       return NextResponse.json(
         { error: "No account found with that email address." },
         { status: 404 }
       );
     }
 
-    const resetLink = data.properties.action_link;
+    // Don't email `action_link`: admin-generated links redirect with the session in
+    // the URL hash (implicit flow), which our server callback can't see and the
+    // PKCE browser client rejects. The callback verifies this token hash instead.
+    const resetLink = `${origin}/auth/callback?token_hash=${encodeURIComponent(data.properties.hashed_token)}&type=recovery&next=/auth/update-password`;
     const firstName = email.split("@")[0];
 
     // Send branded reset email via Resend

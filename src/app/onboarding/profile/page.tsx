@@ -51,27 +51,19 @@ export default function ProfilePage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { router.push("/"); return; }
 
-    const [{ error: onboardErr }, { error: profileErr }] = await Promise.all([
-      supabase.from("onboarding").upsert({
+    // Body stats live on `onboarding` only. `profiles` has no such columns, and
+    // writing them there errors out and blocks the user on this step.
+    const { error: err } = await supabase.from("onboarding").upsert({
         user_id: user.id,
+        goals: [primaryGoal],
         age: parseInt(age),
         sex,
         height_cm: toHeightCm(),
         weight_kg: toWeightKg(),
         unit_pref: unit,
         updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" }),
-      supabase.from("profiles").upsert({
-        id: user.id,
-        goal: primaryGoal,
-        age: parseInt(age),
-        biological_sex: sex,
-        height_cm: toHeightCm(),
-        weight_kg: toWeightKg(),
-      }, { onConflict: "id" }),
-    ]);
+      }, { onConflict: "user_id" });
 
-    const err = onboardErr || profileErr;
     if (err) { setError(err.message); setLoading(false); return; }
     router.push("/onboarding/location");
   };

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
+import { fetchPublicUrl } from "@/lib/safeFetch";
 import { cacheGet, cacheSet, cacheKey } from "@/lib/cache";
 
 export const maxDuration = 60;
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
     // Fetch + strip the page to text (cap so the prompt stays small)
     let text = "";
     try {
-      const res = await fetch(target.href, {
+      const res = await fetchPublicUrl(target, {
         headers: { "User-Agent": "Mozilla/5.0 (compatible; ForageBot/1.0)", Accept: "text/html" },
         signal: AbortSignal.timeout(8000),
       });

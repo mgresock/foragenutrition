@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Redis } from "@upstash/redis";
 
 // Lightweight read-through cache on the existing Upstash Redis. Used to memoize
@@ -27,7 +28,9 @@ export async function cacheSet(key: string, value: unknown, ttlSeconds = 60 * 60
 }
 
 // Stable cache key from arbitrary text (lowercased, whitespace-collapsed).
+// Hashes the full text: truncating it made two long meal descriptions with the
+// same opening share one entry and return each other's macros.
 export function cacheKey(prefix: string, raw: string): string {
-  const norm = raw.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 200);
-  return `cache:${prefix}:${norm}`;
+  const norm = raw.toLowerCase().replace(/\s+/g, " ").trim();
+  return `cache:${prefix}:${createHash("sha256").update(norm).digest("hex")}`;
 }
