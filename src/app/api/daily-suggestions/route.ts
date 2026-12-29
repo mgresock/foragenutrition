@@ -2,6 +2,7 @@ import {day,shiftDay} from "@/lib/day";
 import {suggestionSchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { FAST_MODEL, effort, replyText } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
 
@@ -113,13 +114,14 @@ Rules for meals (4 total):
 - Calories and macros must be accurate`;
 
     const response = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 2500,
+      model: FAST_MODEL,
+      max_tokens: 6000,
+      ...effort("medium"),
       system: "You are a nutrition coach. Reply with valid JSON only. No markdown, no code blocks.",
       messages: [{ role: "user", content: prompt }],
     });
 
-    const text = response.content[0].type === "text" ? response.content[0].text : "";
+    const text = replyText(response);
     const match = text.match(/\{[\s\S]*\}/);
     if (!match) throw new Error("No JSON");
     return NextResponse.json(suggestionSchema.parse(JSON.parse(match[0])));

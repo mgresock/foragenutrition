@@ -2,6 +2,7 @@ import {day,shiftDay} from "@/lib/day";
 import {insightSchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { FAST_MODEL, effort, replyText } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
 
@@ -73,12 +74,13 @@ Rules:
 - Tone: direct coach, not a therapist`;
 
     const response = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 600,
+      model: FAST_MODEL,
+      max_tokens: 3000,
+      ...effort("medium"),
       messages: [{ role: "user", content: prompt }],
     });
 
-    const text = response.content[0].type === "text" ? response.content[0].text : "";
+    const text = replyText(response);
     const match = text.match(/\{[\s\S]*\}/);
     const parsed = JSON.parse(match ? match[0] : text);
     return NextResponse.json(insightSchema.parse(parsed));
