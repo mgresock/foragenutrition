@@ -1,0 +1,36 @@
+.groceries h1{margin-bottom:24px}
+.budget-editor,.list-cost{background:var(--milk);border:1px solid var(--stroke);border-radius:18px;padding:clamp(17px,2.6vw,32px)}
+.budget-editor>label{display:block;font-size:15px;font-weight:550;margin-bottom:10px}
+.budget-editor>label span,.build-list p,.list-cost p,.list-cost span{color:var(--muted);font-weight:450;font-size:13px}
+.budget-editor>label span{margin-left:6px}
+.budget-line,.quick-budget,.build-list,.cost-row,.extra-choice summary,.money{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.budget-line{margin-bottom:22px}
+.money{flex:1;gap:6px;min-width:0;background:var(--surface);border:1px solid var(--stroke);border-radius:11px;padding:10px 15px}
+.money:has(input:placeholder-shown) span{display:none}
+.money span{font-size:20px;color:var(--muted)}
+.money:focus-within,.budget-editor textarea:focus{outline:1px solid var(--fern)}
+.groceries .money input{background:none;width:100%;font-size:23px;font-weight:550;outline:none}
+.quick-budget{gap:6px}
+.quick-budget button{border-radius:10px;font-size:14px;flex:1;white-space:nowrap;padding:13px 16px;color:var(--muted);border:1px solid var(--stroke)}
+.quick-budget button:hover{color:var(--ink)}
+.quick-budget button[aria-pressed=true]{color:var(--fern);border-color:#709467;background:#192117}
+.budget-editor textarea{background:var(--surface);border:1px solid var(--stroke);padding:12px 15px;width:100%;border-radius:12px;font-size:15px}
+.extra-choice summary{cursor:pointer;font-size:14px;padding:18px 2px;list-style:none}
+.extra-choice summary::-webkit-details-marker{display:none}
+.extra-choice[open] summary svg{transform:rotate(180deg)}
+.extra-choice{border-bottom:1px solid var(--stroke)}
+.build-list{padding-top:20px}
+.build-list button{display:flex;justify-content:center;align-items:center;gap:14px;border-radius:30px;font-weight:600;font-size:15px;background:var(--fern);color:var(--paper);padding:13px 23px;white-space:nowrap}
+.build-list button:disabled{opacity:.5}
+.list-cost strong{font-size:28px;letter-spacing:-.04em}
+.list-cost .meter{height:6px;background:var(--surface);margin:10px 0;border-radius:6px}
+.list-cost .meter i{display:block;height:100%;background:var(--fern);border-radius:6px}
+.list-cost p.cost-row{margin-top:12px;padding-top:10px;border-top:1px solid var(--stroke);color:var(--ink)}
+@media(max-width:940px),(min-width:1024px) and (max-width:1120px){
+  .budget-line,.build-list{flex-direction:column;align-items:stretch}
+  .quick-budget button{padding:11px 3px;font-size:13px}
+  .build-list p{font-size:12px}
+}
+.edit-budget{display:flex;justify-content:space-between;align-items:center;width:100%;padding:16px 2px;border-block:1px solid var(--stroke);font-size:14px;text-align:left;color:var(--fern)}
+.edit-budget[aria-expanded=true]{border-bottom:0}
+.edit-budget[aria-expanded=true] svg{transform:rotate(180deg)}

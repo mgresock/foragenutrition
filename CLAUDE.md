@@ -27,7 +27,7 @@ When this conversation is compacted, **always update this CLAUDE.md file first**
 - **Tailwind CSS** with shared colors and type in `tailwind.config.ts` and `src/app/globals.css`.
 
 ## Design system
-Use ivory for the page, warm white for cards, evergreen for primary actions, and terracotta for emphasis. Keep text labels in sentence case. Use the legacy `lime` token for dark green with light `text-canvas` on filled buttons. Use `amber-app` for carbs and `cyan-app` for fats. The homepage photo and ingredient controls share the same coordinate system in `src/app/home.css`. The signed-in overview uses `src/app/dashboard/today.css`.
+Use near-black backgrounds, charcoal surfaces, off-white text and sage actions. Keep headings in sentence case and use the legacy `lime` token with dark `text-canvas` on filled buttons. The homepage bowl and ingredient controls share a square frame in `src/app/home.css`. The signed-in overview uses `src/app/dashboard/today.css`.
 
 ## Iconography (no emojis)
 - **`src/components/ui/Icon.tsx`** — a clean SVG line-icon set (`<Icon name="meal|search|camera|cart|pill|flame|droplet|dumbbell|...">`). Use this instead of emojis in UI chrome — emojis read as "vibecoded". Icons are decorative (`aria-hidden`) by default since they pair with text labels; pass `title` to give a standalone icon an accessible name. Colored "tile" pattern: wrap in a `w-10 h-10 rounded-xl` span with `style={{ background: `${tint}1f`, border, color: tint }}`.
@@ -41,7 +41,7 @@ Use ivory for the page, warm white for cards, evergreen for primary actions, and
 - **E2E selectors**: calorie tab labels are now plain text ("Search", "Build", "Photo", …) — the food-search test targets `getByRole("button", { name: "Search", exact: true })`.
 
 ## Fonts
-Use locally bundled Newsreader for page titles and DM Sans for controls, body copy, and numbers. The legacy `font-display` and `font-mono` utilities use DM Sans. Use tabular figures for changing totals. Fontsource imports are in `src/app/layout.tsx`.
+Use locally bundled Newsreader for the wordmark and home headline accent. Use DM Sans for app titles, controls, body copy and numbers. The legacy `font-display` and `font-mono` utilities use DM Sans. Use tabular figures for changing totals. Fontsource imports are in `src/app/layout.tsx`.
 
 ## Supabase Schema (key tables)
 
@@ -376,6 +376,12 @@ Add an entry here for every change, newest first: what changed, where, and why.
 - New `PhotoPortions.tsx` + `src/lib/portions.ts`: change a food's grams or remove it before saving, with no AI call. Always scales from the original estimate. Micronutrients only exist for the whole meal, so they're approximated: saturated fat follows fat, fiber and sugar follow carbs, the rest follow weight.
 - Fixed: a failed photo analysis showed no error and no way to retry. A picked photo is no longer uploaded with a Describe or Brand entry.
 - Tests: `e2e/photo-portions.spec.ts` (gated, AI stubbed) and a unit test in `e2e/release.spec.ts`.
+
+### 2026-12-29 — Dark theme, grocery budgets and Body Settings
+
+- Simplified the homepage and dashboard. Moved store and recipe tools under disclosures.
+- Run `db/body-goals-and-list-budget.sql` after `db/forage-release.sql`. Body Settings saves the optional target in kg, activity and the primary phase in the existing onboarding record. The phase drives the existing target engine. The weight goal is a tracking milestone. Meal preferences preserve the phase.
+- Generated lists use estimated line totals in cents, a single retry for invalid or over-budget responses and an atomic save via `save_budgeted_grocery_plan`. An unset list budget inherits the profile default. Zero explicitly selects no limit. Recipe imports have no estimated prices and are reported separately.
 
 ### 2026-12-29 — Photo AI moved to Sonnet 5.6
 

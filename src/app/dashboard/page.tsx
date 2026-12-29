@@ -1,4 +1,5 @@
 "use client";
+import {kgToLb} from "@/lib/units";
 import {day} from "@/lib/day";
 import {cached,cache} from "@/lib/insight-cache";
 import {insightSchema} from "@/lib/validation";
@@ -38,6 +39,7 @@ function computeStreak(allDates: string[]): number {
 
 export default function DashboardPage() {
   const [supabase] = useState(createClient);
+  const [goalSummary,setGoalSummary]=useState("");
   const [now,setNow] = useState<Date|null>(null);
   const [logs, setLogs] = useState<MealLog[]>([]);
   const [profile, setProfile] = useState<{ display_name: string; avatar_url: string | null } | null>(null);
@@ -100,6 +102,12 @@ export default function DashboardPage() {
           weight_kg: ob.weight_kg as number, activity: ob.activity_level as string,
           goal: goalFromGoals(ob.goals),
         });
+        if (typeof ob.target_weight_kg==="number") {
+          const metric=ob.unit_pref==="metric";
+          const value=Math.round(10*(metric ? ob.target_weight_kg : kgToLb(ob.target_weight_kg)))/10;
+          const label={cut:"Cut",maintain:"Maintain",bulk:"Bulk"}[t.goal];
+          setGoalSummary(label+" · "+value+(metric ? " kg" : " lb")+" goal");
+        }
         setTargets({
           calories: (ob.daily_calorie_target as number) || t.calories,
           protein_g: (ob.protein_target as number) || t.protein_g,
@@ -233,9 +241,9 @@ export default function DashboardPage() {
     }
   };
   const macros = [
-    {label:"Protein", current:Math.round(totalProtein), goal:targets.protein_g, color:"#286348"},
-    {label:"Carbs", current:Math.round(totalCarbs), goal:targets.carbs_g, color:"#bd6036"},
-    {label:"Fat", current:Math.round(totalFat), goal:targets.fat_g, color:"#407891"},
+    {label:"Protein", current:Math.round(totalProtein), goal:targets.protein_g, color:"#b6e59c"},
+    {label:"Carbs", current:Math.round(totalCarbs), goal:targets.carbs_g, color:"#e9bb86"},
+    {label:"Fat", current:Math.round(totalFat), goal:targets.fat_g, color:"#9ec2d9"},
   ];
   const methods = [["search","Search",Search],["camera","Photo",Camera],["describe","Describe",Text],["manual","Manual",PencilLine]] as const;
   const weeklyMax = Math.max(...weeklyData.map(d => d.cals), targets.calories,1);
@@ -255,7 +263,7 @@ export default function DashboardPage() {
               <div>
                 <svg viewBox="0 0 120 120" aria-hidden="true">
                   <circle cx="60" cy="60" r="55" stroke="#ffffff30"/>
-                  <circle cx="60" cy="60" r="55" stroke="#f5d597" strokeLinecap="round" pathLength="100" strokeDasharray="100" strokeDashoffset={100-progress}/>
+                  <circle cx="60" cy="60" r="55" stroke="#b6e59c" strokeLinecap="round" pathLength="100" strokeDasharray="100" strokeDashoffset={100-progress}/>
                 </svg>
                 <span>Calories</span>
                 <strong>{number(totalCals)}</strong>
@@ -265,6 +273,7 @@ export default function DashboardPage() {
             </div>
             <div className="nutrients">
               <Link href="/dashboard/macros">Daily targets <ArrowUpRight size={17}/></Link>
+              {goalSummary && <Link className="phase-note" href="/dashboard/settings/profile">{goalSummary}</Link>}
               {macros.map(m=><div key={m.label}>
                 <p>{m.label}<span><b>{m.current}</b> / {m.goal} g</span></p>
                 <div className="meter"><i style={{background:m.color,width:Math.min(100,100*m.current/Math.max(m.goal,1))+"%"}}/></div>
@@ -302,9 +311,9 @@ export default function DashboardPage() {
               <h3 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider mb-3">Fiber, sugar & sodium</h3>
               <div className="grid grid-cols-3 gap-3">
                 {[
-                  { label: "Fiber", value: Math.round(totalFiber), unit: "g", goal: 30, color: "#205c46" },
-                  { label: "Sugar", value: Math.round(totalSugar), unit: "g", goal: 50, color: "#ad4e28" },
-                  { label: "Sodium", value: Math.round(totalSodium), unit: "mg", goal: 2300, color: totalSodium > 2300 ? "#ef4444" : "#246480" },
+                  { label: "Fiber", value: Math.round(totalFiber), unit: "g", goal: 30, color: "#b6e59c" },
+                  { label: "Sugar", value: Math.round(totalSugar), unit: "g", goal: 50, color: "#e9bb86" },
+                  { label: "Sodium", value: Math.round(totalSodium), unit: "mg", goal: 2300, color: totalSodium > 2300 ? "#ef4444" : "#9ec2d9" },
                 ].map((m) => (
                   <div key={m.label} className="text-center">
                     <p className="text-text-muted text-[10px] uppercase tracking-wider mb-1">{m.label}</p>
@@ -325,13 +334,13 @@ export default function DashboardPage() {
               <h3 className="font-display font-bold text-text-primary text-xs uppercase tracking-wider mb-4">Vitamins & Minerals</h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
-                  { label: "Vitamin C", food: Math.round(totalVitC), supp: Math.round(supplementVitaminBoost.vitamin_c_mg), unit: "mg", dv: 90, color: "#ad4e28" },
-                  { label: "Vitamin D", food: +totalVitD.toFixed(1), supp: +supplementVitaminBoost.vitamin_d_mcg.toFixed(1), unit: "mcg", dv: 20, color: "#205c46" },
-                  { label: "Vitamin B12", food: +totalB12.toFixed(1), supp: +supplementVitaminBoost.vitamin_b12_mcg.toFixed(1), unit: "mcg", dv: 2.4, color: "#246480" },
-                  { label: "Calcium", food: Math.round(totalCalcium), supp: Math.round(supplementVitaminBoost.calcium_mg), unit: "mg", dv: 1000, color: "#205c46" },
-                  { label: "Iron", food: +totalIron.toFixed(1), supp: +supplementVitaminBoost.iron_mg.toFixed(1), unit: "mg", dv: 18, color: "#ad4e28" },
-                  { label: "Potassium", food: Math.round(totalPotassium), supp: Math.round(supplementVitaminBoost.potassium_mg), unit: "mg", dv: 4700, color: "#246480" },
-                  { label: "Magnesium", food: Math.round(totalMagnesium), supp: Math.round(supplementVitaminBoost.magnesium_mg), unit: "mg", dv: 420, color: "#205c46" },
+                  { label: "Vitamin C", food: Math.round(totalVitC), supp: Math.round(supplementVitaminBoost.vitamin_c_mg), unit: "mg", dv: 90, color: "#e9bb86" },
+                  { label: "Vitamin D", food: +totalVitD.toFixed(1), supp: +supplementVitaminBoost.vitamin_d_mcg.toFixed(1), unit: "mcg", dv: 20, color: "#b6e59c" },
+                  { label: "Vitamin B12", food: +totalB12.toFixed(1), supp: +supplementVitaminBoost.vitamin_b12_mcg.toFixed(1), unit: "mcg", dv: 2.4, color: "#9ec2d9" },
+                  { label: "Calcium", food: Math.round(totalCalcium), supp: Math.round(supplementVitaminBoost.calcium_mg), unit: "mg", dv: 1000, color: "#b6e59c" },
+                  { label: "Iron", food: +totalIron.toFixed(1), supp: +supplementVitaminBoost.iron_mg.toFixed(1), unit: "mg", dv: 18, color: "#e9bb86" },
+                  { label: "Potassium", food: Math.round(totalPotassium), supp: Math.round(supplementVitaminBoost.potassium_mg), unit: "mg", dv: 4700, color: "#9ec2d9" },
+                  { label: "Magnesium", food: Math.round(totalMagnesium), supp: Math.round(supplementVitaminBoost.magnesium_mg), unit: "mg", dv: 420, color: "#b6e59c" },
                 ].map((v) => {
                   const total = v.food + v.supp;
                   const foodPct = Math.min(100, (v.food / v.dv) * 100);
@@ -367,8 +376,8 @@ export default function DashboardPage() {
         <div className="extras">
           <Link className="market" href="/dashboard/grocery">
             <Image unoptimized src="/market-tote.webp" alt="" width={580} height={386}/>
-            <h2>Plan your<br/><em>groceries.</em></h2>
-            <span>Make a list <ArrowRight size={18}/></span>
+            <h2>Weekly<br/>groceries</h2>
+            <span>Set a budget <ArrowRight size={18}/></span>
           </Link>
           <section className="water">
             <div className="day-heading"><h2>Water</h2><GlassWater size={23}/></div>

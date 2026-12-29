@@ -1,5 +1,6 @@
 "use client";
-import {normalizeGoals,toggleGoal,resetTargets} from "@/lib/nutrition";
+import {clearInsights} from "@/lib/insight-cache";
+import {normalizeGoals,toggleGoal,goalFromGoals,withGoal} from "@/lib/nutrition";
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -9,9 +10,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 const GOALS: { id: string; icon: IconName; label: string; color: string }[] = [
-  { id: "muscle_gain", icon: "dumbbell", label: "Build Muscle", color: "amber" },
-  { id: "fat_loss", icon: "flame", label: "Lose Fat", color: "orange" },
-  { id: "maintain", icon: "scale", label: "Maintain & Optimize", color: "cyan" },
   { id: "eat_healthier", icon: "leaf", label: "Eat Healthier", color: "lime" },
   { id: "performance", icon: "bolt", label: "Athletic Performance", color: "lime" },
   { id: "save_money", icon: "wallet", label: "Save Money on Food", color: "amber" },
@@ -53,16 +51,17 @@ export function GoalsForm({ userId, initialGoals, initialMealsPerWeek }: GoalsFo
     setError("");
     setSaved(false);
 
+    const {data:latest,error}=await supabase.from("onboarding").select("goals").eq("user_id",userId).single();
+    if(error){setLoading(false);setError("Could not load your phase. Please retry.");return;}
     const { error: obErr } = await supabase.from("onboarding").upsert({
       user_id: userId,
-      goals: selected, ...resetTargets,
+      goals: withGoal(selected,goalFromGoals(latest?.goals)),
       meals_per_week: mealsPerWeek,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
 
     if (obErr) { setError(obErr.message); setLoading(false); return; }
-    const response=await fetch("/api/recompute-targets",{method:"POST"}).catch(()=>null);
-    if(!response?.ok){setError("Changes saved. Retry to refresh your targets.");setLoading(false);return;}
+    clearInsights();
     setSaved(true);
     setLoading(false);
     router.refresh();
@@ -72,8 +71,8 @@ export function GoalsForm({ userId, initialGoals, initialMealsPerWeek }: GoalsFo
     <div className="px-6 py-8 pb-24 lg:pb-8 max-w-2xl">
       <div className="mb-8">
         <Link href="/dashboard/settings" className="text-text-muted text-sm hover:text-text-secondary transition-colors mb-4 inline-block">← Settings</Link>
-        <h1 className="font-display font-black text-3xl text-text-primary">Nutrition Goals</h1>
-        <p className="text-text-secondary mt-1">Update your goals as your focus shifts.</p>
+        <h1 className="font-display font-black text-3xl text-text-primary">Meal preferences</h1>
+        <p className="text-text-secondary mt-1">Change your weekly meals and priorities here. <Link href="/dashboard/settings/profile" className="text-lime underline">Edit phase and weight in Body Settings</Link></p>
       </div>
 
       <div className="space-y-6">
@@ -118,7 +117,7 @@ export function GoalsForm({ userId, initialGoals, initialMealsPerWeek }: GoalsFo
         {error && <p className="text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-lg px-4 py-2">{error}</p>}
         {saved && <p className="text-lime text-sm bg-lime/10 border border-lime/20 rounded-lg px-4 py-2">Saved successfully.</p>}
 
-        <button onClick={handleSave} disabled={selected.length === 0 || !mealsPerWeek || loading}
+        <button onClick={handleSave} disabled={!mealsPerWeek || loading}
           className="w-full bg-lime text-canvas font-display font-bold py-4 rounded-xl uppercase tracking-wider hover:bg-lime-glow transition-all shadow-lime-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2">
           {loading ? <><ForageSpinner size={16} onLight />Saving...</> : "Save Changes"}
         </button>

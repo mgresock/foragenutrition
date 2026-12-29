@@ -6,13 +6,13 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
-const SETTINGS: { label: string; desc: string; href: string; badge?: string; icon: IconName; tint: string }[] = [
-  { label: "Plan & Billing", desc: "Compare plans and manage subscriptions", href: "/dashboard/settings/billing", icon: "billing", tint: "#ad4e28" },
-  { label: "Profile & Body Stats", desc: "Age, height, weight, biological sex", href: "/dashboard/settings/profile", icon: "user", tint: "#205c46" },
-  { label: "Nutrition Goals", desc: "Goals and meals per week", href: "/dashboard/settings/goals", icon: "target", tint: "#246480" },
-  { label: "Grocery Preferences", desc: "Budget and ZIP code", href: "/dashboard/settings/grocery", icon: "cart", tint: "#735184" },
-  { label: "Supplements", desc: "Your daily supplement stack", href: "/dashboard/settings/supplements", icon: "pill", tint: "#205c46" },
-  { label: "Data & Privacy", desc: "Reminders, account export and deletion", href: "/dashboard/settings/account", icon: "lock", tint: "#37657c" },
+const SETTINGS: { label: string; desc: string; href: string; badge?: string; icon: IconName }[] = [
+  { label: "Body Settings", desc: "Weight, phase, activity and profile", href: "/dashboard/settings/profile", icon: "user" },
+  { label: "Plan & Billing", desc: "Compare plans and manage subscriptions", href: "/dashboard/settings/billing", icon: "billing" },
+  { label: "Meal preferences", desc: "Priorities and meals per week", href: "/dashboard/settings/goals", icon: "target" },
+  { label: "Grocery Preferences", desc: "Budget and ZIP code", href: "/dashboard/settings/grocery", icon: "cart" },
+  { label: "Supplements", desc: "Your daily supplement stack", href: "/dashboard/settings/supplements", icon: "pill" },
+  { label: "Data & Privacy", desc: "Reminders, account export and deletion", href: "/dashboard/settings/account", icon: "lock" },
 ];
 
 export default function SettingsPage() {
@@ -36,7 +36,7 @@ export default function SettingsPage() {
         {SETTINGS.map((s) => (
           <Link key={s.label} href={s.href}
             className="bg-card border border-border rounded-2xl p-4 flex items-center gap-4 hover:border-border-bright hover:-translate-y-0.5 transition-all cursor-pointer group block">
-            <span className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${s.tint}1f`, border: `1px solid ${s.tint}33`, color: s.tint }}><Icon name={s.icon} className="w-5 h-5" /></span>
+            <span className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0" style={{background:"var(--surface)",color:"var(--ink)"}}><Icon name={s.icon} className="w-5 h-5" /></span>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <h3 className="font-display font-bold text-text-primary text-sm group-hover:text-lime transition-colors">{s.label}</h3>

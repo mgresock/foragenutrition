@@ -106,7 +106,7 @@ export function BillingContent({ tier, aiUsed, eligible, linked }: BillingConten
           </div>
           <div className="h-1.5 bg-canvas rounded-full overflow-hidden">
             <div className="h-full rounded-full transition-all"
-              style={{ width: `${aiPct}%`, background: aiPct >= 100 ? "#ef4444" : aiPct >= 80 ? "#ad4e28" : "#205c46" }} />
+              style={{ width: `${aiPct}%`, background: aiPct >= 100 ? "#ef4444" : aiPct >= 80 ? "#e9bb86" : "#b6e59c" }} />
           </div>
           {aiRemaining === 0 && (
             <p className="text-red-400 text-xs mt-2">Limit reached — upgrade to keep using AI features</p>

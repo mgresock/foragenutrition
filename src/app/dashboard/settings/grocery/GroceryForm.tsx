@@ -80,7 +80,7 @@ export function GroceryForm({ userId, initialZip, initialBudget }: GroceryFormPr
             </div>
             <input type="range" min={10} max={500} step={5} value={budget} onChange={(e) => setBudget(Number(e.target.value))}
               className="w-full"
-              style={{ background: `linear-gradient(to right, #205c46 0%, #205c46 ${((budget - 10) / 490) * 100}%, #d9dfd5 ${((budget - 10) / 490) * 100}%, #d9dfd5 100%)` }} />
+              style={{ background: `linear-gradient(to right, #b6e59c 0%, #b6e59c ${((budget - 10) / 490) * 100}%, #353837 ${((budget - 10) / 490) * 100}%, #353837 100%)` }} />
             <div className="flex gap-2 flex-wrap">
               {QUICK_PICKS.map((v) => (
                 <button key={v} onClick={() => { setBudget(v); setNoBudget(false); }}

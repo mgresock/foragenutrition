@@ -1,6 +1,8 @@
 "use client";
 import {shrinkImage} from "@/lib/image";
-import {resetTargets} from "@/lib/nutrition";
+import {clearInsights} from "@/lib/insight-cache";
+import {kgToLb,lbToKg,metricToInputs} from "@/lib/units";
+import {resetTargets,withGoal,goalFromGoals,ACTIVITY_OPTIONS,GOAL_OPTIONS} from "@/lib/nutrition";
 
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +21,9 @@ interface ProfileFormProps {
     sex: string;
     height_cm: number | null;
     weight_kg: number | null;
+    target_weight_kg: number|null;
+    goals:string[];
+    activity_level:string;
     unit_pref: Unit;
   };
 }
@@ -30,26 +35,20 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
   const { unit_pref, height_cm, weight_kg } = initialOnboarding;
   const initUnit: Unit = unit_pref ?? "imperial";
 
-  let initHeightFt = "", initHeightIn = "", initHeightCm = "", initWeight = "";
-  if (initUnit === "metric") {
-    initHeightCm = height_cm?.toString() ?? "";
-    initWeight = weight_kg?.toString() ?? "";
-  } else {
-    if (height_cm) {
-      const totalIn = height_cm / 2.54;
-      initHeightFt = Math.floor(totalIn / 12).toString();
-      initHeightIn = Math.round(totalIn % 12).toString();
-    }
-    initWeight = weight_kg ? Math.round(weight_kg / 0.453592).toString() : "";
-  }
-
+  const initial = metricToInputs(weight_kg,height_cm,initUnit);
+  const displayWeight=(kg:number|null,u:Unit)=>kg===null?"":String(Math.round((u==="imperial"?kgToLb(kg):kg)*10)/10);
+  // Preserve the exact metric amounts behind rounded unit labels.
+  const [source,setSource]=useState({height:height_cm,weight:weight_kg,target:initialOnboarding.target_weight_kg});
   const [unit, setUnit] = useState<Unit>(initUnit);
   const [age, setAge] = useState(initialOnboarding.age?.toString() ?? "");
-  const [heightFt, setHeightFt] = useState(initHeightFt);
-  const [heightIn, setHeightIn] = useState(initHeightIn);
-  const [heightCm, setHeightCm] = useState(initHeightCm);
-  const [weight, setWeight] = useState(initWeight);
-  const [sex, setSex] = useState(initialOnboarding.sex ?? "");
+  const [heightFt, setHeightFt] = useState(initial.heightFt);
+  const [heightIn, setHeightIn] = useState(initial.heightIn);
+  const [heightCm, setHeightCm] = useState(initial.heightCm);
+  const [weight, setWeight] = useState(displayWeight(weight_kg,unit));
+  const [target,setTarget]=useState(displayWeight(initialOnboarding.target_weight_kg,unit));
+  const [activity,setActivity]=useState(initialOnboarding.activity_level);
+  const [phase,setPhase]=useState(goalFromGoals(initialOnboarding.goals));
+  const [sex, setSex] = useState(initialOnboarding.sex.replace(/^(male|female)$/i,s=>s[0].toUpperCase()+s.slice(1).toLowerCase()));
   const [displayName, setDisplayName] = useState(initialProfile.display_name ?? "");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(initialProfile.avatar_url);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -63,9 +62,27 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
     return Math.round((parseFloat(heightFt) * 30.48) + (parseFloat(heightIn || "0") * 2.54));
   };
 
-  const toWeightKg = () => {
-    if (unit === "metric") return parseFloat(weight);
-    return Math.round(parseFloat(weight) * 0.453592 * 10) / 10;
+  const toKg=(v:string,original:number|null)=>{
+    if(!v.trim()) return null;
+    if(original!==null && displayWeight(original,unit)===v) return original;
+    return unit==="metric"?Number(v):Math.round(lbToKg(Number(v))*1000)/1000;
+  };
+  const currentKg=toKg(weight,source.weight);
+  const targetKg=toKg(target,source.target);
+  const unitLabel=unit==="metric"?"kg":"lb";
+  const currentHeight=()=>{
+    const init=metricToInputs(null,source.height,unit);
+    return source.height && heightFt===init.heightFt && heightIn===init.heightIn && heightCm===init.heightCm ? source.height : toHeightCm();
+  };
+  const switchUnit=(next:Unit)=>{
+    if (unit===next) return;
+    const cm=currentHeight();
+    setSource({height:cm>0?cm:null,weight:currentKg,target:targetKg});
+    const h=metricToInputs(null,cm>0?cm:null,next);
+    setHeightFt(h.heightFt);setHeightIn(h.heightIn);setHeightCm(h.heightCm);
+    setWeight(displayWeight(currentKg,next));
+    setTarget(displayWeight(targetKg,next));
+    setUnit(next);
   };
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,6 +113,13 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
     setError("");
     setSaved(false);
 
+    if(!currentKg || [currentKg,targetKg].some(v=>v!==null && (!Number.isFinite(v) || v<35 || v>250))) {
+      setError(unit==="metric"?"Enter weights between 35 and 250 kg.":"Enter weights between 77.2 and 551.1 lb.");
+      setLoading(false);return;
+    }
+    if(!Number.isInteger(Number(age)) || +age<13 || +age>100 || !(currentHeight()>=120 && currentHeight()<=230)) {
+      setError("Check your age and height before saving.");setLoading(false);return;
+    }
     if (displayName.trim()) {
       const {error}=await supabase.from("profiles").update({display_name:displayName.trim()}).eq("id",userId).select("id").single();
       if(error){setError("Could not save your name.");setLoading(false);return;}
@@ -105,13 +129,20 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
       user_id: userId,
       ...resetTargets, age: parseInt(age),
       sex,
-      height_cm: toHeightCm(),
-      weight_kg: toWeightKg(),
+      height_cm: currentHeight(),
+      weight_kg: currentKg,
+      target_weight_kg:targetKg,
+      goals:withGoal(initialOnboarding.goals,phase),
+      activity_level:activity,
       unit_pref: unit,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
 
     if (obErr) { setError(obErr.message); setLoading(false); return; }
+    clearInsights();
+    if (Math.abs(currentKg-(weight_kg??0))>0.001) {
+      await supabase.from("weight_logs").insert({user_id:userId,weight_kg:currentKg});
+    }
     const response=await fetch("/api/recompute-targets",{method:"POST"}).catch(()=>null);
     if(!response?.ok){setError("Changes saved. Retry to refresh your targets.");setLoading(false);return;}
     setSaved(true);
@@ -125,11 +156,39 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
     <div className="px-6 py-8 pb-24 lg:pb-8 max-w-lg">
       <div className="mb-8">
         <Link href="/dashboard/settings" className="text-text-muted text-sm hover:text-text-secondary transition-colors mb-4 inline-block">← Settings</Link>
-        <h1 className="font-display font-black text-3xl text-text-primary">Body Stats</h1>
-        <p className="text-text-secondary mt-1">Update your stats to keep your calorie targets accurate.</p>
+        <h1 className="font-display font-black text-3xl text-text-primary">Body Settings</h1>
+        <p className="text-text-secondary mt-1">Your phase sets your calorie and macro targets across Forage.</p>
       </div>
 
-      <div className="space-y-5">
+      <div className="space-y-5" onChange={()=>setSaved(false)} onClickCapture={()=>setSaved(false)}>
+        <div className="flex bg-surface border border-border rounded-xl p-1 w-fit">
+          {(["imperial", "metric"] as Unit[]).map((u) => (
+            <button key={u} aria-pressed={unit===u} onClick={() => switchUnit(u)}
+              className={`px-5 py-2 rounded-lg text-sm font-medium capitalize transition-all ${unit === u ? "bg-lime text-canvas font-semibold" : "text-text-secondary hover:text-text-primary"}`}>
+              {u}
+            </button>
+          ))}
+        </div>
+
+
+        <Field label="Phase">
+          <div className="grid grid-cols-3 gap-2">
+            {GOAL_OPTIONS.map(({key,label})=><button key={key} aria-pressed={key===phase} onClick={()=>setPhase(key)}
+              className={"py-3 rounded-xl border font-medium text-sm "+(key===phase?"bg-lime/10 border-lime text-lime":"bg-card border-border")}>{key==="bulk"?"Bulk":label}</button>)}
+          </div>
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Current weight"><NumberInput label="Current weight" value={weight} onChange={setWeight} placeholder="Weight" suffix={unitLabel}/></Field>
+          <Field label="Target weight"><NumberInput label="Target weight" value={target} onChange={setTarget} placeholder="Optional" suffix={unitLabel}/></Field>
+        </div>
+        <p className="text-sm text-text-muted">{target && weight
+          ? (+weight===+target ? "At your target weight." : Math.round(Math.abs(+weight- +target)*10)/10+" "+unitLabel+" "+(+weight>+target?"above":"below")+" your target.")
+          : "Target weight is optional. You can change your phase at any time."}</p>
+        <Field label="Activity level">
+          <select className="w-full rounded-xl border border-border bg-surface p-3 text-sm" aria-label="Activity level" value={activity} onChange={e=>setActivity(e.target.value)}>
+            {ACTIVITY_OPTIONS.map(a=><option key={a.key} value={a.key}>{a.label} · {a.desc}</option>)}
+          </select>
+        </Field>
         {/* Avatar upload */}
         <div className="flex items-center gap-5 p-4 bg-card border border-border rounded-2xl">
           <button aria-label="Upload profile photo" disabled={avatarUploading} onClick={() => fileInputRef.current?.click()} className="relative flex-shrink-0 group">
@@ -157,24 +216,15 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
         {/* Display name */}
         <Field label="Display Name">
           <input
-            value={displayName}
+            aria-label="Display name" value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Your name"
             className="w-full bg-surface border border-border rounded-xl px-4 py-3 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50 transition-all"
           />
         </Field>
 
-        <div className="flex bg-surface border border-border rounded-xl p-1 w-fit">
-          {(["imperial", "metric"] as Unit[]).map((u) => (
-            <button key={u} onClick={() => setUnit(u)}
-              className={`px-5 py-2 rounded-lg text-sm font-medium capitalize transition-all ${unit === u ? "bg-lime text-canvas font-semibold" : "text-text-secondary hover:text-text-primary"}`}>
-              {u}
-            </button>
-          ))}
-        </div>
-
-        <Field label="Age" hint="years">
-          <NumberInput value={age} onChange={setAge} placeholder="25" suffix="yrs" />
+        <Field label="Age">
+          <NumberInput label="Age" value={age} onChange={setAge} placeholder="25" suffix="yrs" />
         </Field>
 
         <Field label="Biological Sex">
@@ -199,13 +249,12 @@ export function ProfileForm({ userId, initialProfile, initialOnboarding }: Profi
           )}
         </Field>
 
-        <Field label="Weight">
-          <NumberInput value={weight} onChange={setWeight} placeholder={unit === "imperial" ? "170" : "77"} suffix={unit === "imperial" ? "lbs" : "kg"} />
-        </Field>
 
-        {error && <p className="text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-lg px-4 py-2">{error}</p>}
-        {saved && <p className="text-lime text-sm bg-lime/10 border border-lime/20 rounded-lg px-4 py-2">Saved successfully.</p>}
 
+        {error && <p role="alert" className="text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-lg px-4 py-2">{error}</p>}
+        {saved && <p role="status" className="text-lime text-sm bg-lime/10 border border-lime/20 rounded-lg px-4 py-2">Saved successfully.</p>}
+
+        {!isValid && <p className="text-sm text-text-muted">Enter your age, height and current weight, then select a sex option to save.</p>}
         <button onClick={handleSave} disabled={!isValid || loading}
           className="w-full bg-lime text-canvas font-display font-bold py-4 rounded-xl uppercase tracking-wider hover:bg-lime-glow transition-all shadow-lime-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2">
           {loading ? <><ForageSpinner size={16} onLight />Saving...</> : "Save Changes"}
@@ -227,11 +276,11 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function NumberInput({ value, onChange, placeholder, suffix }: { value: string; onChange: (v: string) => void; placeholder: string; suffix?: string }) {
+function NumberInput({ label,value, onChange, placeholder, suffix }: { label?:string;value: string; onChange: (v: string) => void; placeholder: string; suffix?: string }) {
   return (
     <div className="relative">
-      <input type="number" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-        className="w-full bg-surface border border-border rounded-xl px-4 py-3 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50 transition-all num pr-12" />
+      <input type="number" step="any" aria-label={label||suffix} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+        className="w-full bg-surface border border-border rounded-xl pl-3 py-3 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50 transition-all num pr-9" />
       {suffix && <span className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted text-xs font-mono">{suffix}</span>}
     </div>
   );

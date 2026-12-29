@@ -30,7 +30,7 @@ interface RestaurantResult {
   menu_note?: string;
 }
 
-const MACRO_COLORS = { protein: "#205c46", carbs: "#ad4e28", fat: "#246480" };
+const MACRO_COLORS = { protein: "#b6e59c", carbs: "#e9bb86", fat: "#9ec2d9" };
 
 const POPULAR = [
   "Chipotle", "McDonald's", "Subway", "Chick-fil-A", "Panera Bread",

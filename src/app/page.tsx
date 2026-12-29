@@ -3,24 +3,24 @@
 import {useEffect,useRef,useState} from "react";
 import Image from "next/image";
 import Link from "next/link";
-import {ArrowDown,ArrowUpRight,ArrowRight,Minus,Plus,X,Check,RotateCcw,Leaf,Flame} from "lucide-react";
+import {ArrowDown,ArrowUpRight,ArrowRight,Minus,Plus,X,Check,RotateCcw} from "lucide-react";
 import {AuthForm} from "@/components/auth/AuthForm";
 import {ForageLogo} from "@/components/brand/ForageLogo";
 import "./home.css";
 
 const ingredients = [
-  {name:"Grilled chicken",amount:"140 g",cost:2.15,kcal:232,protein:43,x:66.4,y:47},
-  {name:"Cilantro rice",amount:"1 cup",cost:.42,kcal:205,protein:4,x:60.4,y:24},
-  {name:"Avocado",amount:"½ fruit",cost:.78,kcal:120,protein:2,x:82.2,y:27},
-  {name:"Kale & onion",amount:"1 cup",cost:.59,kcal:35,protein:2,x:80.1,y:64},
-  {name:"Roast tomatoes",amount:"½ cup",cost:.54,kcal:32,protein:1,x:60.8,y:75},
+  {name:"Grilled chicken",amount:"140 g",cost:2.15,kcal:232,protein:43,x:41,y:46},
+  {name:"Cilantro rice",amount:"1 cup",cost:.42,kcal:205,protein:4,x:26,y:22},
+  {name:"Avocado",amount:"½ fruit",cost:.78,kcal:120,protein:2,x:76,y:27},
+  {name:"Kale & onion",amount:"1 cup",cost:.59,kcal:35,protein:2,x:76,y:62},
+  {name:"Roast tomatoes",amount:"½ cup",cost:.54,kcal:32,protein:1,x:26,y:77},
 ];
 
 function Bowl({selected,select}:{selected:number,select:(i:number)=>void}) {
   const food=ingredients[selected];
   return <div className="plating">
     <div className="place-setting">
-      <Image src="/forage-lunch.webp" alt="Grilled chicken with cilantro rice, avocado, lime, kale and roasted tomatoes" width={1923} height={818} priority unoptimized draggable={false}/>
+      <Image src="/harvest.webp" alt="Grilled chicken with cilantro rice, avocado, lime, kale and roasted tomatoes" width={1254} height={1254} priority unoptimized draggable={false}/>
       {ingredients.map(({name,x,y},i)=>
         <button key={name} aria-label={"Inspect "+name} aria-pressed={i===selected}
           className="spot" style={{left:x+"%",top:y+"%"}} onFocus={()=>select(i)}
@@ -44,14 +44,14 @@ function Bench() {
     <div className="wrap bench" data-rise="">
       <div>
         <p className="serial">Grocery planning</p>
-        <h2>Cook once.<br/>Pack a few lunches.</h2>
-        <p className="intro">Choose how many lunches you want to make. Your shopping list and estimated cost change with each portion.</p>
+        <h2>What does lunch cost?</h2>
+        <p className="intro">Try changing the number of portions. In Forage, set your own limit and tell us what’s already in your kitchen.</p>
         <div className="adjust"><span>Meals to prep</span><button aria-label="Fewer meals" onClick={()=>setPortions(portions-1)} disabled={portions===1}><Minus/></button>
           <strong>{portions}</strong><button aria-label="More meals" onClick={()=>setPortions(portions+1)} disabled={portions===7}><Plus/></button></div>
       </div>
       <div className="ticket">
         <div className="serial spread">Example list · {done.length} / 5 <button aria-label="Reset checklist" onClick={()=>setDone([])}><RotateCcw size={17}/></button></div>
-        <h3>Chicken harvest bowl</h3>
+        <h3>Chicken harvest bowl</h3><p>624 kcal · 52 g protein · 68 g carbs · 16 g fat per serving</p>
         {ingredients.map((row,i)=><button className="line-item" key={row.name} aria-pressed={done.includes(i)} onClick={()=>setDone(done.includes(i)?done.filter(x=>x!==i):[...done,i])}>
           <span>{done.includes(i)&&<Check size={16}/>}</span><b>{row.name}</b><small>{portions} × {row.amount}</small><em>${(row.cost*portions).toFixed(2)}</em>
         </button>)}
@@ -104,28 +104,23 @@ export default function Home() {
     <header className="mast"><div className="wrap spread">
       <a href="#top" aria-label="Forage home"><ForageLogo size={34}/></a>
       <nav><a href="#plan">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></nav>
-      <div><button onClick={()=>open("signin")}>Sign in</button><button className="cta" onClick={start}>Start free <ArrowUpRight size={17}/></button></div>
+      <div><button onClick={()=>open("signin")}>Sign in</button><button className="cta" onClick={start}>Start free</button></div>
     </div></header>
     <div className="first">
       <div className="hero"><div className="wrap">
         <div className="pitch">
-          <p className="serial"><Leaf size={17}/> Meal planning &amp; nutrition</p>
           <h1><span>Eat well.</span> <span>Spend less.</span></h1>
-          <p className="intro">Plan meals around your budget, turn them into a shopping list, and keep track of what you eat.</p>
+          <p className="intro">Set a grocery budget. Plan your meals and track your macros in one place.</p>
           <div className="actions"><button className="cta" onClick={start}>Get started free <ArrowRight size={19}/></button><a href="#plan"><ArrowDown size={17}/> Try the demo</a></div>
         </div>
         </div>
         <Bowl selected={selected} select={select}/>
       </div>
-      <div className="meal-band"><div className="wrap readout">
-        <div><small className="serial"><Flame size={15}/> Sample lunch</small><b>Chicken harvest bowl</b></div>
-        {[["Energy","624","kcal"],["Protein","52","g"],["Carbs","68","g"],["Fat","16","g"],["Est. cost","$4.48",""]].map(([label,value,unit])=><div key={label}><small className="serial">{label}</small><strong>{value}<em>{unit}</em></strong></div>)}
-      </div></div>
     </div>
     <Bench/>
     <LogDemo/>
     <section id="pricing"><div className="wrap" data-rise="">
-      <div className="spread price-head"><div><p className="serial">Membership</p><h2>Find your fit.</h2></div>
+      <div className="spread price-head"><div><h2>Pricing</h2></div>
         <div className="switch">{["Monthly","Yearly"].map((x,i)=><button key={x} aria-pressed={annual===!!i} onClick={()=>setAnnual(!!i)}>{x}</button>)}</div>
       </div>
       <div className="plans">
@@ -138,7 +133,7 @@ export default function Home() {
     <section id="faq" className="wrap questions" data-rise=""><h2>Common questions</h2><div>
       {[
         ["Do I need a subscription?","You can keep using Free. If you want more AI requests, open Plan & Billing in Settings to choose a Pro plan."],
-        ["How are prices calculated?","Grocery plans use estimated prices. Scan your receipts to compare your actual spending with your budget."],
+        ["How does the budget work?","Set a limit for your list. Forage checks the estimated total before saving. If it can’t find a plan that fits, your current list stays in place. Store prices may vary."],
         ["Can I change my goals?","Yes. Update your goals or body stats in Settings, or use the macro calculator to apply a new target."],
         ["How accurate are photo logs?","Photo estimates can miss ingredients or get portions wrong. Check the numbers and edit your log when needed. For medical or allergy decisions, verify labels and consult a qualified professional."],
       ].map(([q,a])=><details key={q}><summary>{q}<Plus/></summary><p>{a}</p></details>)}
