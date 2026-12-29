@@ -1,6 +1,7 @@
 import {receiptSchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { VISION_MODEL, effort, replyText } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess, getUserTier } from "@/lib/subscription";
 
@@ -53,8 +54,9 @@ export async function POST(req: NextRequest) {
     const mediaType = file.type as "image/jpeg" | "image/png" | "image/webp" | "image/gif";
 
     const response = await client.messages.create({
-      model: "claude-opus-4-8",
-      max_tokens: 4096,
+      model: VISION_MODEL,
+      max_tokens: 12000,
+      ...effort("low"),
       messages: [
         {
           role: "user",
@@ -86,7 +88,7 @@ export async function POST(req: NextRequest) {
       ],
     });
 
-    const text = response.content[0].type === "text" ? response.content[0].text : "";
+    const text = replyText(response);
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error("No JSON in response");
     return NextResponse.json(receiptSchema.parse(JSON.parse(jsonMatch[0])));

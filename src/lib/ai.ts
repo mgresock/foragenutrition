@@ -3,9 +3,13 @@ import type Anthropic from "@anthropic-ai/sdk";
 // Model for every text feature (and restaurant menu photos).
 export const FAST_MODEL = "claude-haiku-5-5";
 
-// This model thinks before free-form replies, and thinking counts toward
-// max_tokens, so leave headroom. Forced tool calls skip thinking. Spread into a
-// request; the installed SDK's types predate `output_config`.
+// Model for meal photos and receipts. It always thinks and rejects a forced
+// tool_choice ("any"/"tool"), so use "auto" and check that the tool was called.
+export const VISION_MODEL = "claude-sonnet-5-6";
+
+// Thinking counts toward max_tokens, so leave headroom. On FAST_MODEL, forced
+// tool calls skip thinking. Spread into a request; the installed SDK's types
+// predate `output_config`.
 export const effort = (level: "low") => ({ output_config: { effort: level } });
 
 // Find text by type: a reply can start with a thinking block, so content[0]

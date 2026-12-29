@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { FAST_MODEL } from "@/lib/ai";
+import { FAST_MODEL, VISION_MODEL, effort } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
 import { cacheGet, cacheSet, cacheKey } from "@/lib/cache";
@@ -60,6 +60,7 @@ const NUTRITION_TOOL: Anthropic.Tool = {
 };
 
 function extractToolInput(response: Anthropic.Message): Record<string, unknown> | null {
+  if (response.stop_reason !== "tool_use") return null; // cut off mid-call
   const block = response.content.find((b) => b.type === "tool_use");
   if (!block || block.type !== "tool_use") return null;
   return block.input as Record<string, unknown>;
@@ -177,12 +178,13 @@ Set confidence based on how specific the description was.`;
     const base64 = Buffer.from(bytes).toString("base64");
     const mediaType = file.type as "image/jpeg" | "image/png" | "image/webp" | "image/gif";
 
-    const response = await client.messages.create({
-      model: "claude-opus-4-8",
-      max_tokens: 2048,
+    const analyzePhoto = () => client.messages.create({
+      model: VISION_MODEL,
+      max_tokens: 12000,
+      ...effort("low"),
       system: "You are a precise sports-nutrition estimator analyzing food photos. Identify every component, estimate portion sizes from visual scale cues, and derive macros from standard nutrition data. Always call log_nutrition; the totals must equal the sum of the items.",
       tools: [NUTRITION_TOOL],
-      tool_choice: { type: "any" },
+      tool_choice: { type: "auto" },
       messages: [{
         role: "user",
         content: [
@@ -191,12 +193,15 @@ Set confidence based on how specific the description was.`;
 1. Identify every distinct food on the plate, plus visible oils, butter, sauces, cheese, and dressings.
 2. Estimate EACH component's portion in grams using visual scale cues — plate/bowl diameter (~26cm dinner plate), fork/spoon size, a deck-of-cards (~85g) for meat, a fist (~150g) for grains/veg, the food's depth and how full the container is.
 3. Derive each component's macros from standard per-100g nutrition data scaled to its portion.
-4. Put every component in items; the totals must equal their sum. If unsure, set confidence to "low" but still give your best itemized estimate.` },
+4. Put every component in items; the totals must equal their sum. If unsure, set confidence to "low" but still give your best itemized estimate.
+
+Return the result by calling log_nutrition, not as text.` },
         ],
       }],
     });
 
-    const raw = extractToolInput(response);
+    // The tool call can't be forced on this model, so retry once without charging
+    const raw = extractToolInput(await analyzePhoto()) ?? extractToolInput(await analyzePhoto());
     if (!raw) return NextResponse.json({ error: "Analysis failed" }, { status: 500 });
     return NextResponse.json(groundFromItems(raw));
 
