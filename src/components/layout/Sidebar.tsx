@@ -5,6 +5,7 @@ import Link from "next/link";
 import {usePathname} from "next/navigation";
 import {House,ChartNoAxesCombined,Utensils,ShoppingBasket,Users,Settings2,Calculator,ReceiptText,MapPin,Pill,BookOpen,Menu,X,ChevronRight,Plus} from "lucide-react";
 import {ForageLogo} from "@/components/brand/ForageLogo";
+import {AddFood} from "@/components/layout/AddFood";
 import {UserAvatar} from "@/components/ui/UserAvatar";
 import {createClient} from "@/lib/supabase/client";
 import {userZone} from "@/lib/day";
@@ -42,6 +43,9 @@ export function Sidebar({initialProfile:profile}:{initialProfile?:Profile}) {
       return <Link key={route} href={href} onClick={close} aria-current={active?"page":undefined}><Icon size={18} strokeWidth={1.75}/>{label}{active&&<i/>}</Link>;
     })}</div>
   )}</nav>;
+  // Insights stays in the menu; the middle of the tab bar is the add button
+  const dock=groups[0][1].slice(0,3);
+  const tab=([route,label,Icon]:typeof dock[number])=><Link key={route} href={"/dashboard"+route} aria-current={path==="/dashboard"+route?"page":undefined}><Icon size={21}/>{label}</Link>;
   return <>
     <aside className="rail hidden lg:flex">
       <Link href="/dashboard" className="pl-3"><ForageLogo size={32}/></Link>
@@ -51,10 +55,12 @@ export function Sidebar({initialProfile:profile}:{initialProfile?:Profile}) {
     </aside>
     <div className="topbar lg:hidden"><Link href="/dashboard"><ForageLogo size={25}/></Link>
       <Link href="/dashboard/settings" aria-label="Settings"><UserAvatar src={profile?.avatar_url} size={30}/></Link></div>
-    <nav aria-label="Quick navigation" className="dock lg:hidden">
-      {groups[0][1].map(([route,label,Icon])=><Link key={route} href={"/dashboard"+route} aria-current={path==="/dashboard"+route?"page":undefined}><Icon size={21}/>{label}</Link>)}
+    <AddFood>{add=><nav aria-label="Quick navigation" className="dock lg:hidden">
+      {dock.slice(0,2).map(tab)}
+      {add}
+      {dock.slice(2).map(tab)}
       <button aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}><Menu size={21}/>More</button>
-    </nav>
+    </nav>}</AddFood>
     <dialog ref={dialog} className="drawer" aria-label="Menu" onClick={e=>{if(e.target===dialog.current)close()}}>
       <div><button aria-label="Close navigation" className="float-right p-2" onClick={close}><X/></button>{menu}</div>
     </dialog>

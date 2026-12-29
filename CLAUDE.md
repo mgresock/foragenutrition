@@ -362,6 +362,15 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
 
+### 2026-12-29 — Partial servings, closer search results, add button
+
+- Food search amounts: type 0.5, 1/2 or 1 1/2, use quick buttons, or switch to pieces ("slices") or grams when the label gives them (`src/lib/serving.ts`). The old box reset to 1 while typing 0.5. Entries save `nutrition_meta.amount` ("1 slices") next to `servings`.
+- `/api/food-search` fetches 60 candidates and ranks them in memory by how closely the name and brand match (`src/lib/food-rank.ts`: plurals, one-letter typos, half-typed last word). It returns `close`, the number of results that match everything typed. The tab shows up to 5, then "Show more". No semantic search: embeddings would need the whole food database indexed, and they pull in similar foods rather than the one typed.
+- USDA fills in when fewer than 5 results are close, or when Open Food Facts is down. Branded USDA foods now include their serving size.
+- Fixed: a product with per-serving protein but no per-serving calories mixed per-100g calories into its serving. Search and barcode cache keys are now `v2`. A slow earlier search can no longer replace a newer one.
+- `AddFood.tsx`: plus button in the middle of the phone tab bar, and at the bottom of the food log on larger screens. It opens a sheet of logging methods and keeps the day being viewed. Insights moved from the tab bar to the More menu.
+- Tests: `e2e/food-search.spec.ts`.
+
 ### 2026-12-29 — Photo AI learns from corrections
 
 - Editing a portion now saves the AI's guess too: `nutrition_meta.components[].ai_grams` for changed weights, `nutrition_meta.removed_parts` for removed foods. No migration.

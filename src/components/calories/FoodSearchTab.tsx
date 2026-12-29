@@ -1,8 +1,9 @@
 "use client";
 import NextImage from "next/image";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
+import { amountUnits, parseAmount, tidy, type AmountUnit } from "@/lib/serving";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
 
 // Lazy-load the scanner so the heavy @zxing barcode lib only downloads when the
@@ -40,6 +41,8 @@ export interface FoodLogEntry {
   nutrition_meta: Record<string, unknown>;
 }
 
+const FIRST = 5; // results shown before "Show more"
+
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 interface RecentFood { name: string; calories: number; protein_g: number; carbs_g: number; fat_g: number }
@@ -55,21 +58,28 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<FoodResult | null>(null);
-  const [qty, setQty] = useState(1);
+  const [close, setClose] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [amount, setAmount] = useState("1");
+  const [unitId, setUnitId] = useState<AmountUnit["id"]>("serving");
+  const latest = useRef(0);
   const [scanning, setScanning] = useState(false);
   const [scanLookup, setScanLookup] = useState(false);
 
   const runSearch = async (q: string) => {
     if (q.trim().length < 2) return;
-    setLoading(true); setError(null); setResults(null); setSelected(null);
+    const request = ++latest.current; // a slow earlier search must not replace a newer one
+    setLoading(true); setError(null); setResults(null); setSelected(null); setExpanded(false);
     try {
       const res = await fetch(`/api/food-search?q=${encodeURIComponent(q.trim())}`);
       const data = await res.json();
+      if (request !== latest.current) return;
       if (!res.ok) { setError(data.error || "Search failed."); return; }
+      setClose(data.close ?? 0);
       setResults(data.results ?? []);
       if ((data.results ?? []).length === 0) setError("No matches — try a different term or add it manually.");
-    } catch { setError("Something went wrong. Please try again."); }
-    finally { setLoading(false); }
+    } catch { if (request === latest.current) setError("Something went wrong. Please try again."); }
+    finally { if (request === latest.current) setLoading(false); }
   };
   const search = () => runSearch(query);
 
@@ -85,6 +95,12 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
   // "Find a healthier swap" — re-search the item name to surface higher-protein options.
   const findSwap = (name: string) => { setSelected(null); setResults(null); setQuery(name); };
 
+  const pick = (f: FoodResult) => {
+    const first = amountUnits(f)[0];
+    latest.current++; setLoading(false);
+    setSelected(f); setUnitId(first.id); setAmount(tidy(first.start));
+  };
+
   const handleBarcode = async (code: string) => {
     setScanning(false);
     if (!code) return;
@@ -94,16 +110,25 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
       const data = await res.json();
       if (res.status === 404) { setError(`No product found for barcode ${code}. Try searching by name.`); return; }
       if (!res.ok || !data.result) { setError(data.error || "Lookup failed."); return; }
-      setSelected(data.result); setQty(1);
+      pick(data.result);
     } catch { setError("Lookup failed. Please try again."); }
     finally { setScanLookup(false); }
   };
 
-  const pick = (f: FoodResult) => { setSelected(f); setQty(1); };
+  const units = selected ? amountUnits(selected) : [];
+  const unit = units.find((u) => u.id === unitId) ?? units[0];
+  const typed = parseAmount(amount);
+  // Multiples of the listed nutrition values (per serving or per 100g)
+  const qty = unit && typed ? typed * unit.factor : 0;
+  const inUnit = (u: AmountUnit) => tidy(qty / u.factor);
+  const step = (by: number) => {
+    const next = Math.round(((typed ?? 0) + by * unit.step) * 100) / 100;
+    if (next > 0) setAmount(tidy(next));
+  };
 
   const add = () => {
-    if (!selected) return;
-    const q = qty > 0 ? qty : 1;
+    if (!selected || !qty) return;
+    const q = qty;
     const scale = (v: number | undefined) => (v == null ? undefined : r1(v * q));
     onLog({
       name: `${selected.brand ? selected.brand + " " : ""}${selected.name}`.slice(0, 120),
@@ -120,13 +145,15 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
         source_detail: scanLookup || selected.id.match(/^\d{6,}$/) ? "barcode" : "food_search",
         barcode: selected.id,
         basis: selected.basis,
-        servings: q,
+        servings: Math.round(q * 1000) / 1000,
+        amount: `${tidy(typed ?? 0)} ${unit.label}`,
         grade: selected.grade,
       },
     });
   };
 
-  const unit = selected ? (selected.basis === "serving" ? (selected.serving_size || "serving") : "100g") : "";
+  const basisLabel = selected?.basis === "serving" ? (selected.serving_size || "serving") : "100g";
+  const shown = results ? (expanded ? results : results.slice(0, Math.min(FIRST, close || FIRST))) : [];
 
   return (
     <div className="space-y-4">
@@ -152,7 +179,7 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
           <svg className="w-4 h-4 text-lime" fill="none" viewBox="0 0 20 20"><path d="M2 4v12M5 4v12M8 4v12M12 4v12M15 4v12M18 4v12" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
           Scan barcode
         </button>
-        <p className="text-text-muted text-[11px] leading-relaxed">Nutrition from Open Food Facts. Per-serving values used when available, otherwise per 100g — adjust the amount below.</p>
+        <p className="text-text-muted text-[11px] leading-relaxed">Nutrition from Open Food Facts and USDA. Per-serving values used when available, otherwise per 100g.</p>
       </div>
 
       {/* Recent foods — one-tap re-log */}
@@ -187,19 +214,41 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
             <div className="flex-1 min-w-0">
               <h3 className="font-display font-bold text-text-primary leading-tight">{selected.name}</h3>
               {selected.brand && <p className="text-text-secondary text-xs">{selected.brand}</p>}
-              <p className="text-text-muted text-[10px] mt-0.5">per {unit}{selected.grade ? ` · Nutri-Score ${selected.grade.toUpperCase()}` : ""}</p>
+              <p className="text-text-muted text-[10px] mt-0.5">per {basisLabel}{selected.grade ? ` · Nutri-Score ${selected.grade.toUpperCase()}` : ""}</p>
             </div>
-            <button onClick={() => setSelected(null)} className="text-text-muted hover:text-text-primary text-sm flex-shrink-0">✕</button>
+            <button onClick={() => setSelected(null)} aria-label="Back to results" className="text-text-muted hover:text-text-primary text-sm flex-shrink-0">✕</button>
           </div>
 
-          <div className="flex items-center gap-3 mb-4">
-            <span className="text-text-secondary text-xs">Amount</span>
-            <button onClick={() => setQty((q) => Math.max(0.25, r1(q - (q <= 1 ? 0.25 : 1))))} className="w-8 h-8 rounded-lg bg-surface border border-border text-text-primary">−</button>
-            <input type="number" min={0.25} step={0.25} value={qty}
-              onChange={(e) => setQty(Math.max(0.25, Number(e.target.value) || 1))}
-              className="w-16 text-center bg-surface border border-border rounded-lg py-1.5 text-text-primary text-sm num" />
-            <button onClick={() => setQty((q) => r1(q + (q < 1 ? 0.25 : 1)))} className="w-8 h-8 rounded-lg bg-surface border border-border text-text-primary">+</button>
-            <span className="text-text-muted text-xs">× {unit}</span>
+          <div className="mb-4">
+            <p className="text-text-primary text-sm font-medium mb-2">How much did you have?</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button onClick={() => step(-1)} disabled={!typed || typed <= unit.step} aria-label="Decrease amount" className="w-11 h-11 rounded-xl bg-surface border border-border text-text-primary text-lg disabled:opacity-40">−</button>
+              <input type="text" inputMode="decimal" value={amount} aria-label={`Amount in ${unit.label}`} aria-invalid={!typed}
+                onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()}
+                className="w-20 h-11 text-center bg-surface border border-border rounded-xl text-text-primary text-base num focus:outline-none focus:border-lime/50" />
+              <button onClick={() => step(1)} aria-label="Increase amount" className="w-11 h-11 rounded-xl bg-surface border border-border text-text-primary text-lg">+</button>
+              {units.length > 1
+                ? <select aria-label="Unit" value={unit.id} className="h-11 bg-surface border border-border rounded-xl px-3 text-text-primary text-sm"
+                    onChange={(e) => {
+                      const next = units.find((u) => u.id === e.target.value)!;
+                      setUnitId(next.id); setAmount(qty ? inUnit(next) : tidy(next.start));
+                    }}>
+                    {units.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+                  </select>
+                : <span className="text-text-secondary text-sm">{unit.label}</span>}
+            </div>
+            {unit.id === "serving" && (
+              <div className="flex gap-2 mt-2">
+                {[["½", "0.5"], ["1", "1"], ["1½", "1.5"], ["2", "2"]].map(([label, value]) => (
+                  <button key={value} onClick={() => setAmount(value)} aria-pressed={typed === Number(value)} aria-label={`${value} servings`}
+                    className={`flex-1 py-2 rounded-lg border text-sm num transition-all ${typed === Number(value) ? "bg-lime/10 border-lime text-lime" : "bg-surface border-border text-text-secondary hover:border-lime/40"}`}>{label}</button>
+                ))}
+              </div>
+            )}
+            <p className="text-text-muted text-xs mt-2" role="status">
+              {!typed ? "Enter an amount, like 0.5 or 1/2."
+                : units.filter((u) => u.id !== unit.id).map((u) => `${inUnit(u)} ${u.label}`).join(" · ")}
+            </p>
           </div>
 
           <div className="grid grid-cols-4 gap-2 mb-4">
@@ -224,7 +273,7 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
             </button>
           )}
 
-          <button onClick={add} disabled={saving}
+          <button onClick={add} disabled={saving || !qty}
             className="w-full bg-lime text-canvas font-display font-bold py-3 rounded-xl text-sm uppercase tracking-wider hover:bg-lime-glow transition-all disabled:opacity-50">
             {saving ? "Saving…" : "Add to Log"}
           </button>
@@ -234,7 +283,8 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
       {/* Results list */}
       {results && results.length > 0 && !selected && (
         <div className="space-y-2">
-          {results.map((f) => (
+          {close === 0 && <p className="text-text-secondary text-sm px-1">No exact match. These are the nearest.</p>}
+          {shown.map((f) => (
             <button key={f.id + f.name} onClick={() => pick(f)}
               className="w-full flex items-center gap-3 bg-card border border-border rounded-xl p-3 text-left hover:border-lime/30 hover:bg-lime/5 transition-all">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -251,6 +301,12 @@ export function FoodSearchTab({ onLog, saving, recents = [], onRelog }: {
               </div>
             </button>
           ))}
+          {results.length > shown.length && (
+            <button onClick={() => setExpanded(true)}
+              className="w-full py-3 rounded-xl border border-border text-text-secondary text-sm font-medium hover:border-lime/40 hover:text-text-primary transition-all">
+              Show {results.length - shown.length} more results
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
 import { FoodSearchTab, type FoodLogEntry } from "@/components/calories/FoodSearchTab";
+import { ADD_FOOD_EVENT } from "@/components/layout/AddFood";
 import { PhotoPortions } from "@/components/calories/PhotoPortions";
 import { adjustPortions } from "@/lib/portions";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -696,6 +697,16 @@ export default function CaloriesPage() {
     const next = value && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) && date <= now && toLocalInput(date).slice(0,10) === value ? date : now;
     setSelectedDate(prev=>prev.getTime()===next.getTime()?prev:next);
   },[params]);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // The plus button switches methods here, without leaving the day being viewed
+  useEffect(() => {
+    const add = (e: Event) => {
+      setActiveTab((e as CustomEvent<Tab>).detail);
+      tabsRef.current?.scrollIntoView({ block: "start" });
+    };
+    window.addEventListener(ADD_FOOD_EVENT, add);
+    return () => window.removeEventListener(ADD_FOOD_EVENT, add);
+  }, []);
   const [selectedDate, setSelectedDate] = useState<Date>(() => { const d = new Date(); d.setHours(0,0,0,0); return d; });
   // Backdated logging: the timestamp new entries are saved with (defaults to the
   // selected day at the current time so logging a missed meal "lands" correctly).
@@ -1147,7 +1158,7 @@ export default function CaloriesPage() {
   const builderTotals = aggregateComponents(components);
 
   return (
-    <div className="px-6 py-8 pb-24 lg:pb-8 max-w-3xl">
+    <div className="px-6 py-8 pb-24 max-w-3xl">
       <h1 className="mb-4">Food log</h1>
       {/* Date navigation */}
       <div className="flex items-center justify-between gap-4 mb-5">
@@ -1197,7 +1208,7 @@ export default function CaloriesPage() {
         </div>
       </div>
 
-      <div className="log-tabs">
+      <div className="log-tabs" ref={tabsRef}>
         {visibleTabs.map((t) => (
           <button key={t.id} aria-pressed={activeTab===t.id} onClick={() => setActiveTab(t.id)}
             className={`flex-1 whitespace-nowrap py-2.5 px-2 rounded-lg text-xs sm:text-sm font-medium transition-all ${activeTab === t.id ? "bg-lime text-canvas font-semibold" : "text-text-secondary hover:text-text-primary"}`}>
@@ -1231,7 +1242,7 @@ export default function CaloriesPage() {
           {logs.length === 0 ? (
             <div className="bg-[#131514] rounded-2xl text-center py-7 px-5">
               <p className="font-serif font-medium tracking-tight text-text-primary text-2xl">{isToday ? "What’s on your plate?" : `No meals on ${formatDate(selectedDate)}.`}</p>
-              <p className="text-text-secondary text-sm mt-1">Choose a method above to add your first meal.</p>
+              <p className="text-text-secondary text-sm mt-1">Tap the plus to add your first meal.</p>
               <button onClick={copyPreviousDay} disabled={saving} className="text-lime font-semibold text-sm hover:underline disabled:opacity-50 mt-4 inline-block">Copy {isToday ? "yesterday’s" : "the previous day’s"} meals</button>
             </div>
           ) : (

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { rankFoods } from "@/lib/food-rank";
 import { cacheGet, cacheSet, cacheKey } from "@/lib/cache";
 
 // Food database lookup via Open Food Facts (free, open, 2.5M+ branded products).
@@ -50,11 +51,11 @@ function normalize(p: {
   if (!name) return null;
   const n = p.nutriments ?? {};
 
-  const hasServing = num(n["energy-kcal_serving"]) != null || num(n["proteins_serving"]) != null;
+  const hasServing = num(n["energy-kcal_serving"]) != null;
   const basis: "serving" | "100g" = hasServing ? "serving" : "100g";
   const k = (base: string) => num(n[`${base}_${basis}`]);
 
-  const calories = num(n[`energy-kcal_${basis}`]) ?? (basis === "serving" ? num(n["energy-kcal_100g"]) : undefined);
+  const calories = num(n[`energy-kcal_${basis}`]);
   if (calories == null) return null; // skip items with no calorie data — not useful to log
 
   const saltG = k("salt"); // sometimes the only field; salt is 2.5x sodium by weight
@@ -101,9 +102,13 @@ async function usdaSearch(q: string): Promise<FoodResult[]> {
       const name = String(f.description ?? "").trim();
       if (cal == null || !name) continue;
       const sodium = byId(1093);
+      // Branded foods say what a serving is, e.g. "2 slices" + 56 g
+      const unit = String(f.servingSizeUnit ?? "").toLowerCase().replace(/^grm$/, "g").replace(/^mlt$/, "ml");
+      const size = Number(f.servingSize) > 0 && /^(g|ml)$/.test(unit) ? `${Math.round(Number(f.servingSize) * 10) / 10} ${unit}` : "";
+      const household = String(f.householdServingFullText ?? "").trim().toLowerCase().slice(0, 40);
       out.push({
         id: `usda:${f.fdcId}`, name, brand: String(f.brandOwner ?? f.brandName ?? "USDA").trim(),
-        basis: "100g", serving_size: "", calories: Math.round(cal),
+        basis: "100g", serving_size: size && household ? `${household} (${size})` : size, calories: Math.round(cal),
         protein_g: round(byId(1003)) ?? 0, carbs_g: round(byId(1005)) ?? 0, fat_g: round(byId(1004)) ?? 0,
         fiber_g: round(byId(1079)), sugar_g: round(byId(2000)), saturated_fat_g: round(byId(1258)),
         sodium_mg: sodium != null ? Math.round(sodium) : undefined,
@@ -125,7 +130,7 @@ export async function GET(req: NextRequest) {
   try {
     // ── Barcode lookup ──
     if (barcode) {
-      const ck = cacheKey("off:barcode", barcode);
+      const ck = cacheKey("off:barcode:v2", barcode);
       const cached = await cacheGet<FoodResult>(ck);
       if (cached) return NextResponse.json({ result: cached, cached: true });
 
@@ -146,40 +151,35 @@ export async function GET(req: NextRequest) {
 
     // ── Text search ──
     if (q.length >= 2) {
-      const ck = cacheKey("off:q", q);
-      const cached = await cacheGet<FoodResult[]>(ck);
-      if (cached) return NextResponse.json({ results: cached, cached: true });
+      const ck = cacheKey("off:q:v2", q);
+      const cached = await cacheGet<{ results: FoodResult[]; close: number }>(ck);
+      if (cached) return NextResponse.json({ ...cached, cached: true });
 
+      // Fetch more than we show, then rank by closeness to the query
       const url =
         `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}` +
-        `&search_simple=1&action=process&json=1&page_size=24&fields=${FIELDS}`;
-      const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(9000) });
-      if (!res.ok) return NextResponse.json({ error: "Search failed" }, { status: 502 });
-      const data = await res.json();
-      const products: unknown[] = Array.isArray(data.products) ? data.products : [];
+        `&search_simple=1&action=process&json=1&page_size=60&fields=${FIELDS}`;
+      const products: unknown[] | null = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(9000) })
+        .then(async (r) => { const d = r.ok ? await r.json() : null; return Array.isArray(d?.products) ? d.products : null; })
+        .catch(() => null);
+
       const seen = new Set<string>();
-      const results = products
-        .map((p) => normalize(p as Parameters<typeof normalize>[0]))
-        .filter((r): r is FoodResult => {
-          if (!r) return false;
-          const key = `${r.brand}|${r.name}`.toLowerCase();
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        })
-        .slice(0, 20);
+      const fresh = (r: FoodResult | null): r is FoodResult => {
+        const key = r ? `${r.brand}|${r.name}`.toLowerCase() : "";
+        if (!r || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      };
+      const foods = (products ?? []).map((p) => normalize(p as Parameters<typeof normalize>[0])).filter(fresh);
 
-      // Densify thin Open Food Facts results with USDA FoodData Central.
-      if (results.length < 8) {
-        for (const u of await usdaSearch(q)) {
-          const key = `${u.brand}|${u.name}`.toLowerCase();
-          if (!seen.has(key)) { seen.add(key); results.push(u); }
-          if (results.length >= 20) break;
-        }
-      }
+      // Fill in with USDA FoodData Central when few results are actually close
+      let ranked = rankFoods(q, foods);
+      if (ranked.close < 5) ranked = rankFoods(q, [...foods, ...(await usdaSearch(q)).filter(fresh)]);
+      if (!products && !ranked.results.length) return NextResponse.json({ error: "Search failed" }, { status: 502 });
 
-      await cacheSet(ck, results, 60 * 60 * 24 * 7); // searches: 7-day TTL
-      return NextResponse.json({ results });
+      const body = { results: ranked.results.slice(0, 25), close: Math.min(ranked.close, 25) };
+      if (products) await cacheSet(ck, body, 60 * 60 * 24 * 7); // searches: 7-day TTL
+      return NextResponse.json(body);
     }
 
     return NextResponse.json({ error: "Provide q or barcode" }, { status: 400 });

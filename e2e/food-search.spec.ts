@@ -1,0 +1,100 @@
+import { test, expect, Page } from "@playwright/test";
+import { rankFoods } from "../src/lib/food-rank";
+import { amountUnits, parseAmount } from "../src/lib/serving";
+
+const foods = (...names: string[]) => names.map((n) => { const [name, brand = ""] = n.split("@"); return { name, brand }; });
+const order = (q: string, ...names: string[]) => {
+  const r = rankFoods(q, foods(...names));
+  return { names: r.results.map((f) => f.name), close: r.close };
+};
+
+test("food search puts the closest names first", () => {
+  expect(order("bread", "Breaded Shrimp", "Garlic Bread Crumbs", "Peanut Butter Sandwich", "White Bread", "Bread"))
+    .toEqual({ names: ["Bread", "White Bread", "Garlic Bread Crumbs", "Breaded Shrimp", "Peanut Butter Sandwich"], close: 3 });
+  const egg = order("eggs", "Eggplant Parmesan", "Chocolate Egg", "Egg, whole, raw, fresh");
+  expect(egg).toEqual({ names: ["Egg, whole, raw, fresh", "Chocolate Egg", "Eggplant Parmesan"], close: 2 });
+  // Brand counts, one-letter typos are forgiven, and the last word may be half typed
+  expect(order("chobani vanila", "Vanilla Ice Cream@Breyers", "Vanilla Yogurt@Chobani")).toEqual({ names: ["Vanilla Yogurt", "Vanilla Ice Cream"], close: 1 });
+  expect(order("chick", "Beef", "Chicken Breast").close).toBe(1);
+  expect(order("zzz", "Bread").close).toBe(0);
+});
+
+test("serving labels convert to pieces and weight", () => {
+  const factor = (basis: "serving" | "100g", size: string) => Object.fromEntries(amountUnits({ basis, serving_size: size }).map((u) => [u.label, Math.round(u.factor * 1e4) / 1e4]));
+  expect(factor("serving", "2 slices (56 g)")).toEqual({ servings: 1, slices: 0.5, g: 0.0179 });
+  expect(factor("100g", "2 slices (56 g)")).toEqual({ servings: 0.56, slices: 0.28, g: 0.01 });
+  expect(factor("serving", "1 cup (240ml)")).toEqual({ servings: 1, ml: 0.0042 });
+  expect(factor("serving", "30g")).toEqual({ servings: 1, g: 0.0333 });
+  expect(factor("serving", "")).toEqual({ servings: 1 });
+  expect(factor("100g", "")).toEqual({ g: 0.01 });
+  expect(["0.5", "0,5", ".5", "1/2", "1 1/2"].map(parseAmount)).toEqual([0.5, 0.5, 0.5, 0.5, 1.5]);
+  expect(["", "0", "0.", "-1", "1/0", "abc"].map(parseAmount)).toEqual(Array(6).fill(null));
+});
+
+const email = process.env.E2E_TEST_EMAIL;
+const password = process.env.E2E_TEST_PASSWORD;
+
+async function login(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByPlaceholder("you@example.com").fill(email!);
+  await page.locator('input[type="password"]').first().fill(password!);
+  await page.locator('button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/(dashboard|onboarding)/, { timeout: 15_000 });
+}
+
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+
+test("add button keeps the viewed day and logs half a serving", async ({ page }) => {
+  test.skip(!email || !password, "Set E2E_TEST_EMAIL and E2E_TEST_PASSWORD to run this test");
+  await page.setViewportSize({ width: 375, height: 812 });
+  const bread = { brand: "Baker", basis: "serving", serving_size: "2 slices (56 g)", calories: 140, protein_g: 6, carbs_g: 26, fat_g: 2 };
+  await page.route("**/api/food-search?q=*", (route) => route.fulfill({ json: {
+    results: ["Bread", "White Bread", "Rye Bread", "Oat Bread", "Corn Bread", "Garlic Bread Crumbs", "Bread Knife Snack"].map((name, i) => ({ ...bread, id: String(i), name })), close: 6,
+  } }));
+  let saved: Record<string, unknown> | undefined;
+  await page.route("**/rest/v1/meal_logs*", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    saved = route.request().postDataJSON();
+    await route.fulfill({ status: 201, body: "" });
+  });
+
+  await login(page);
+  await page.goto("/dashboard/calories");
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(page.getByText("Yesterday", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add food" }).click();
+  await shot(page, "sheet");
+  await page.getByRole("button", { name: /^Search or scan/ }).click();
+  await expect(page.getByText("Yesterday", { exact: true })).toBeVisible();
+
+  await page.getByPlaceholder(/Search a food/).fill("bread");
+  await expect(page.getByRole("button", { name: /Corn Bread/ })).toBeVisible();
+  await expect(page.getByText("Garlic Bread Crumbs")).toBeHidden();
+  await shot(page, "results");
+  await page.getByRole("button", { name: "Show 2 more results" }).click();
+  await expect(page.getByText("Garlic Bread Crumbs")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Bread Baker/ }).click();
+  const amount = page.getByLabel(/^Amount in/);
+  await amount.fill("");
+  await expect(page.getByRole("button", { name: "Add to Log" })).toBeDisabled();
+  await amount.pressSequentially("0.5");
+  await expect(amount).toHaveValue("0.5");
+  await expect(page.getByText("70", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 slices · 28 g")).toBeVisible();
+  await page.getByLabel("Unit").selectOption("piece");
+  await expect(amount).toHaveValue("1");
+  await page.getByRole("button", { name: "Increase amount" }).click();
+  await expect(amount).toHaveValue("2");
+  await amount.fill("3");
+  await expect(page.getByText("210", { exact: true })).toBeVisible();
+  await page.getByLabel("Unit").selectOption("serving");
+  await expect(amount).toHaveValue("1.5");
+  await page.getByRole("button", { name: "0.5 servings" }).click();
+  await shot(page, "amount");
+  await page.getByRole("button", { name: "Add to Log" }).click();
+  await expect.poll(() => saved).toBeTruthy();
+  expect(saved).toMatchObject({ calories: 70, protein_g: 3, carbs_g: 13, fat_g: 1, nutrition_meta: { servings: 0.5, amount: "0.5 servings" } });
+  expect(new Date(saved!.logged_at as string).getTime()).toBeLessThan(Date.now() - 12 * 3600e3);
+});
