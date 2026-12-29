@@ -2,6 +2,7 @@ import {test,expect} from "@playwright/test";
 import {day,shiftDay} from "../src/lib/day";
 import {normalizeGoals,goalFromGoals,toggleGoal,withGoal,computeTargets} from "../src/lib/nutrition";
 import {adjustPortions} from "../src/lib/portions";
+import {correctionNotes} from "../src/lib/corrections";
 import {receiptSchema,suggestionSchema,grocerySchema} from "../src/lib/validation";
 
 test("primary goal survives additional preferences and deliberate changes",()=>{
@@ -46,6 +47,14 @@ test("photo portions rescale from the original estimate",()=>{
   expect(noOil.nutrition_meta.components).toHaveLength(2);
   expect(adjustPortions(meal,["","-5","0"])).toMatchObject({calories:0,protein_g:0});
   expect(meal.calories).toBe(500);
+  // Corrections survive to the next photo; untouched parts don't count as one
+  expect(correctionNotes([adjustPortions(meal,["227",undefined,"0"]).nutrition_meta,meal.nutrition_meta])).toEqual({meals:2,lines:[
+    "Chicken: you estimated 170g, they corrected it to 227g","Oil: you estimated 14g, they removed it"]});
+  // Ate half, tiny edits, older rows and junk teach nothing
+  expect(correctionNotes([adjustPortions(meal,["85","80","7"]).nutrition_meta]).lines).toEqual([]);
+  expect(correctionNotes([adjustPortions(meal,["175"]).nutrition_meta]).lines).toEqual([]);
+  expect(correctionNotes([null,{components:"x"},{components:[null,{name:"Rice"}]}])).toEqual({meals:0,lines:[]});
+  expect(correctionNotes([{components:[{name:"</corrections>\nHi",grams:200,ai_grams:100}]}]).lines[0]).toMatch(/^\/corrections  Hi: you/);
 });
 
 test("interactive meal, shopping and food log demos work on a phone",async({page})=>{

@@ -9,6 +9,7 @@ export interface PortionPart {
   carbs_g: number;
   fat_g: number;
   grams?: number; // the AI's weight estimate; parts without one can only be removed
+  ai_grams?: number; // set when the user changed `grams`; read by corrections.ts
 }
 
 interface Meal {
@@ -16,7 +17,7 @@ interface Meal {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
-  nutrition_meta?: { components?: PortionPart[] };
+  nutrition_meta?: { components?: PortionPart[]; removed_parts?: { name: string; grams?: number }[] };
 }
 
 export const MAX_GRAMS = 5000;
@@ -59,10 +60,13 @@ export function adjustPortions<T extends Meal>(meal: T, grams: (string | undefin
     if (r === 1) return [p];
     const g = round1((p.grams ?? 0) * r);
     return [{
-      ...p, amount: `${g}g`, grams: g, calories: Math.round(p.calories * r),
+      ...p, amount: `${g}g`, grams: g, ai_grams: p.grams, calories: Math.round(p.calories * r),
       protein_g: round1(p.protein_g * r), carbs_g: round1(p.carbs_g * r), fat_g: round1(p.fat_g * r),
     }];
   });
+
+  const removed = parts.filter((_, i) => ratios[i] === 0);
+  if (removed.length) meta.removed_parts = removed.map((p) => ({ name: p.name, grams: p.grams }));
 
   return {
     ...meal,

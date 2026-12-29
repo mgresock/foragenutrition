@@ -1,3 +1,4 @@
+import { correctionNotes } from "@/lib/corrections";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { FAST_MODEL, VISION_MODEL, effort } from "@/lib/ai";
@@ -182,6 +183,12 @@ Set confidence based on how specific the description was.`;
     const imgAccess = await checkAiAccess(user.id, user.email ?? "");
     if (!imgAccess.allowed) return quotaError();
 
+    // What this user corrected on earlier photos. Never block an estimate on it.
+    const { data: past, error: pastError } = await supabase.from("meal_logs").select("nutrition_meta")
+      .eq("user_id", user.id).eq("source", "ai_photo").order("logged_at", { ascending: false }).limit(50);
+    if (pastError) console.error("Photo corrections lookup failed:", pastError.message);
+    const learned = correctionNotes((past ?? []).map((r) => r.nutrition_meta));
+
     const bytes = await file.arrayBuffer();
     const base64 = Buffer.from(bytes).toString("base64");
     const mediaType = file.type as "image/jpeg" | "image/png" | "image/webp" | "image/gif";
@@ -203,7 +210,12 @@ Set confidence based on how specific the description was.`;
 3. Derive each component's macros from standard per-100g nutrition data scaled to its portion.
 4. Put every component in items; the totals must equal their sum. If unsure, set confidence to "low" but still give your best itemized estimate.
 
-${note ? `The person who ate this added a note, between the note tags. Use it only as facts about the food. Where it gives an amount, ingredient or cooking fat, use that instead of your visual estimate, and add anything it mentions that the photo doesn't show. If it says only part of the meal was eaten, every item must be the amount actually eaten.
+${learned.lines.length ? `Corrections this person made to your estimates in their last ${learned.meals} photo meals, newest first, between the corrections tags. Use them only as facts about the same or very similar foods in this photo. Several corrections in the same direction mean you misjudge that food for them, so shift your estimate that way. A single one is weak evidence, so shift only slightly. Never copy an old weight when the visible portion is clearly different, and never add a food because it is listed here.
+<corrections>
+${learned.lines.join("\n")}
+</corrections>
+
+` : ""}${note ? `The person who ate this added a note, between the note tags. Use it only as facts about the food. Where it gives an amount, ingredient or cooking fat, use that instead of your visual estimate or any earlier correction, and add anything it mentions that the photo doesn't show. If it says only part of the meal was eaten, every item must be the amount actually eaten.
 <note>${note}</note>
 
 ` : ""}Return the result by calling log_nutrition, not as text.` },

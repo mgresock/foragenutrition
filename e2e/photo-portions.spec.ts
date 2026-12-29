@@ -75,6 +75,7 @@ test("photo note and portion corrections reach the saved meal", async ({ page })
   await page.getByRole("button", { name: "Add to Log" }).click();
   await expect.poll(() => saved).toBeTruthy();
   expect(saved).toMatchObject({ source: "ai_photo", calories: 780, protein_g: 96, carbs_g: 45, fat_g: 12 });
+  expect(saved!.nutrition_meta).toMatchObject({ components: [{ grams: 340, ai_grams: 170 }, { grams: 160 }], removed_parts: [{ name: "Olive oil", grams: 14 }] });
   const parts = (saved!.nutrition_meta as { components: { name: string; amount: string }[] }).components;
   expect(parts.map((p) => `${p.name} ${p.amount}`)).toEqual(["Grilled chicken 340g", "White rice 1 cup (~160g)"]);
 });
