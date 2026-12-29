@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { FAST_MODEL } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
 import { cacheGet, cacheSet, cacheKey } from "@/lib/cache";
@@ -114,14 +115,14 @@ export async function POST(req: NextRequest) {
 
       if (brand || product) {
         const servingNote = serving ? ` (serving size: ${serving})` : "";
-        ck = cacheKey("food:brand:v2", `${brand ?? ""}|${product ?? ""}|${serving ?? ""}`);
+        ck = cacheKey("food:brand:v3", `${brand ?? ""}|${product ?? ""}|${serving ?? ""}`);
         prompt = `Look up the published nutrition label for this branded food item:
 Brand: ${brand || "unknown"}
 Product: ${product || "unknown"}${servingNote}
 
 Call log_nutrition with the values from the official nutrition label for the stated serving. Put the product as a single entry in items. Use exact label values where you know them; if estimating, set confidence to "low".`;
       } else if (description) {
-        ck = cacheKey("food:desc:v2", String(description));
+        ck = cacheKey("food:desc:v3", String(description));
         prompt = `A user described their meal: "${description}"
 
 Estimate its nutrition ACCURATELY by decomposing it:
@@ -142,8 +143,8 @@ Set confidence based on how specific the description was.`;
       if (!access.allowed) return quotaError();
 
       const response = await client.messages.create({
-        model: "claude-haiku-4-5-20251001", // text/brand lookups — Haiku is fast and cheap
-        max_tokens: 2048,
+        model: FAST_MODEL,
+        max_tokens: 3072,
         system: "You are a precise sports-nutrition estimator. Decompose meals into components, estimate each portion's weight, and derive macros from standard nutrition data. Always call log_nutrition; the totals must equal the sum of the items.",
         tools: [NUTRITION_TOOL],
         tool_choice: { type: "any" },

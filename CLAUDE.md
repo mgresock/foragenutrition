@@ -17,7 +17,7 @@ When this conversation is compacted, **always update this CLAUDE.md file first**
 ## Tech Stack
 - **Next.js 15.5** (keep patched; `package.json` overrides Next's nested `postcss`) — App Router, TypeScript, `"use client"` where needed
 - **Supabase** — PostgreSQL, Row Level Security (RLS), Auth (Google OAuth + email/password), Storage (avatars, food-photos)
-- **Anthropic Claude API** — `claude-haiku-4-5-20251001` for text features; `claude-opus-4-8` for vision (image food analysis, receipt scan)
+- **Anthropic Claude API** — `claude-haiku-5-5` for text features (set once, in `src/lib/ai.ts`); `claude-opus-4-8` for vision (image food analysis, receipt scan)
 - **OpenStreetMap Overpass API** — free, no-key local store + restaurant discovery by lat/lng radius (5 mirror endpoints tried in parallel via `Promise.any()`)
 - **Nominatim geocoding** — free ZIP → lat/lng (requires User-Agent header)
 - **Resend** — transactional email (password reset). `RESEND_API_KEY` env var.
@@ -172,7 +172,11 @@ Each settings page splits into two files:
 **Rule:** Initial reads → server-side. Write/save operations → client-side Supabase (user-triggered, acceptable). Never trust client-supplied profile/goals/weight data in AI routes — always fetch from DB server-side.
 
 ## AI Configuration
-- **Text / structured features** (analyze-food describe+brand, grocery, restaurant, insights, daily-suggestions): `claude-haiku-4-5-20251001` — fast and accurate, keeps per-call cost low
+- **Text / structured features** (analyze-food describe+brand, grocery, restaurant, insights, daily-suggestions): `claude-haiku-5-5`, set as `FAST_MODEL` in `src/lib/ai.ts`. $0.10 / $0.50 per million input/output tokens (prompts up to 100K), vs $1 / $5 for Haiku 4.5
+  - It can start a reply with a thinking block: read text with `replyText()`, never `content[0]`
+  - Thinking counts toward `max_tokens` and is controlled with `effort()`. Forced tool calls skip thinking
+  - `temperature`/`top_p`/`top_k`, `budget_tokens` and assistant prefill return a 400
+  - Bump the `food:*` / `recipe:*` cache key versions when changing the model, or old answers are served for 30 days
 - **Vision features** (analyze-food image mode, scan-receipt): `claude-opus-4-8` — latest Opus, strongest image understanding
 - **Do NOT use `temperature: 0`** — can cause API errors; use `tool_use` for consistency instead
 - **Always use tool_use** (`tool_choice: { type: "any" }` or `{ type: "tool", name: "..." }`) for structured data
@@ -272,7 +276,7 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - **Meal builder extras**: reorder parts (▲▼ `moveComponent`), **Save as reusable template** → `meal_templates` table; templates load back into the builder. `/api/analyze-food` now itemizes (per-component) and grounds totals as the item sum; the breakdown rides in `nutrition_meta.components`.
 
 ## AI Estimator Accuracy
-- `analyze-food` (photo Opus 4.8, describe/brand Haiku) requires an `items[]` breakdown (name, portion, macros) and the route recomputes totals as the SUM of items (`groundFromItems`) — far more accurate than a holistic guess. Photo prompt uses visual scale cues; cache keys are `food:desc:v2` / `food:brand:v2`. Do NOT use `temperature: 0`.
+- `analyze-food` (photo Opus 4.8, describe/brand Haiku) requires an `items[]` breakdown (name, portion, macros) and the route recomputes totals as the SUM of items (`groundFromItems`) — far more accurate than a holistic guess. Photo prompt uses visual scale cues; cache keys are `food:desc:v3` / `food:brand:v3`. Do NOT use `temperature: 0`.
 
 ## Dashboard Features
 - **DailyFact**: `useState(FUN_FACTS[0])` + `useEffect` randomize — do NOT use `Math.random()` in useState initializer (causes SSR hydration mismatch)
@@ -357,6 +361,13 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2026-12-29 — Text AI moved to Haiku 5.5
+
+- All text features (`analyze-food` describe/brand, `grocery-ai`, `restaurant-menu`, `recipe-import`, `daily-suggestions`, `nutrition-insights`) moved from Haiku 4.5 to `claude-haiku-5-5`: newer and about 10x cheaper per token. Its tokenizer yields ~30% more tokens for the same text, so expect roughly 87% lower cost.
+- New `src/lib/ai.ts` holds the model name, effort setting and `replyText()`. Three routes read `content[0]`, which breaks when a reply starts with thinking.
+- Raised `max_tokens` on each route, and bumped the food and recipe cache versions so old answers aren't reused.
+- Photo analysis and receipt scanning are unchanged (Opus 4.8).
 
 ### 2026-12-28 — Typography, color and the daily food log
 

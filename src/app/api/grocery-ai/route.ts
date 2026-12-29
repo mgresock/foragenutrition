@@ -1,6 +1,7 @@
 import {grocerySchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { FAST_MODEL, effort, replyText } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
 
@@ -150,8 +151,8 @@ GROCERY LIST: List every specific item needed (including cooking staples). Be sp
 Stay within the weekly budget. Focus on high protein-per-dollar: chicken breast, eggs, Greek yogurt, canned tuna/salmon, ground turkey, cottage cheese.`;
 
       let response = await client.messages.create({
-        model: "claude-haiku-4-5-20251001",
-        max_tokens: 4000,
+        model: FAST_MODEL,
+        max_tokens: 6000,
         system: "You are a gym nutrition assistant. You MUST call the create_weekly_plan tool with a complete 7-day meal plan and full grocery list. Never respond with plain text.",
         tools: [GENERATE_TOOL],
         tool_choice: { type: "tool", name: "create_weekly_plan" },
@@ -163,8 +164,8 @@ Stay within the weekly budget. Focus on high protein-per-dollar: chicken breast,
       // Retry once if no tool block returned
       if (!toolBlock) {
         response = await client.messages.create({
-          model: "claude-haiku-4-5-20251001",
-          max_tokens: 4000,
+          model: FAST_MODEL,
+          max_tokens: 6000,
           system: "You are a gym nutrition assistant. You MUST call the create_weekly_plan tool. Fill every required field.",
           tools: [GENERATE_TOOL],
           tool_choice: { type: "tool", name: "create_weekly_plan" },
@@ -188,8 +189,9 @@ Current grocery list: ${JSON.stringify(currentList || [])}
 Be concise and specific. Prioritize protein-dense, budget-friendly swaps. Keep replies under 3 sentences unless listing items.`;
 
     const response = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 400,
+      model: FAST_MODEL,
+      max_tokens: 1500,
+      ...effort("low"),
       system: systemPrompt,
       messages: (messages || []).map((m: { role: string; text: string }) => ({
         role: m.role === "ai" ? "assistant" : "user",
@@ -197,7 +199,7 @@ Be concise and specific. Prioritize protein-dense, budget-friendly swaps. Keep r
       })),
     });
 
-    const text = response.content[0].type === "text" ? response.content[0].text : "";
+    const text = replyText(response);
     return NextResponse.json({ reply: text });
   } catch (err) {
     console.error("Grocery AI error:", err);

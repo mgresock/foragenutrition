@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { FAST_MODEL } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
 import { fetchPublicUrl } from "@/lib/safeFetch";
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     try { target = new URL(String(url)); if (!/^https?:$/.test(target.protocol)) throw new Error(); }
     catch { return NextResponse.json({ error: "Enter a valid recipe URL." }, { status: 400 }); }
 
-    const ck = cacheKey("recipe", target.href);
+    const ck = cacheKey("recipe:v2", target.href);
     const cached = await cacheGet<Record<string, unknown>>(ck);
     if (cached) return NextResponse.json({ ...cached, cached: true });
 
@@ -67,8 +68,8 @@ export async function POST(req: NextRequest) {
     if (text.length < 200) return NextResponse.json({ error: "Couldn't read that page. Try a different recipe link." }, { status: 422 });
 
     const response = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 1536,
+      model: FAST_MODEL,
+      max_tokens: 2560,
       system: "You extract recipes from web page text. Always call extract_recipe. Estimate per-serving macros from the ingredients and servings. If the text has no real recipe, set found=false.",
       tools: [TOOL],
       tool_choice: { type: "tool", name: "extract_recipe" },
