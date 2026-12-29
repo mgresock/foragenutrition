@@ -11,9 +11,9 @@ export function ForageSpinner({
   onLight?: boolean;
   className?: string;
 }) {
-  const arc = onLight ? "#fffefa" : "#205c46";
+  const arc = onLight ? "#111313" : "#b6e59c";
   const arcFade = onLight ? "rgba(255,255,255,0.25)" : "rgba(47,158,68,0.25)";
-  const mark = onLight ? "#fffefa" : "#205c46";
+  const mark = onLight ? "#111313" : "#b6e59c";
 
   return (
     <span

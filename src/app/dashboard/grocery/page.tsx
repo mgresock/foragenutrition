@@ -1,5 +1,7 @@
 "use client";
-import Image from "next/image";
+import {ArrowRight,ChevronDown} from "lucide-react";
+import {estimateCents,parseBudget,usd} from "@/lib/grocery-budget";
+import "./groceries.css";
 
 import {mealPlanSchema} from "@/lib/validation";
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -82,7 +84,7 @@ function storeColor(name: string): string {
 export default function GroceryPage() {
   const [supabase] = useState(createClient);
   const [saveError,setSaveError] = useState("");
-  const [retry,setRetry] = useState<{items:GroceryItem[],plan:MealDay[]}|null>(null);
+  const [retry,setRetry] = useState<{items:GroceryItem[],plan:MealDay[],cap?:number}|null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [list, setList] = useState<GroceryItem[]>([]);
   const [recipeUrl, setRecipeUrl] = useState("");
@@ -91,6 +93,7 @@ export default function GroceryPage() {
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const [generating, setGenerating] = useState(false);
+  const [loadFailed,setLoadFailed]=useState(false);
   const [loadingList, setLoadingList] = useState(true);
 
   // Store finder
@@ -105,7 +108,15 @@ export default function GroceryPage() {
 
   // Meal plan
   const [mealPlan, setMealPlan] = useState<MealDay[]>([]);
-  const [mealPlanOpen, setMealPlanOpen] = useState(true);
+  const [mealPlanOpen, setMealPlanOpen] = useState(false);
+  const [savedBudget,setSavedBudget]=useState<number|null>(null);
+  const [defaultBudget,setDefaultBudget]=useState("");
+  const [editing,setEditing]=useState(false);
+  const [budgetDraft,setBudgetDraft]=useState<string|null>(null);
+  const [preferences,setPreferences]=useState("");
+  const [prefsLoaded,setPrefsLoaded]=useState(false);
+  const budget=budgetDraft ?? (savedBudget===null ? defaultBudget : savedBudget ? String(savedBudget/100) : "");
+  const cap=parseBudget(budget);
 
   // Copy feedback
   const [copiedList, setCopiedList] = useState(false);
@@ -114,7 +125,7 @@ export default function GroceryPage() {
   // Chat
   const [chatLoading, setChatLoading] = useState(false);
   const [chatMessages, setChatMessages] = useState<{ role: "user" | "ai"; text: string }[]>([
-    { role: "ai", text: "Hey! Select your local stores above, then hit Generate — I'll build a list split across exactly those stores, optimized for your goals." },
+    { role: "ai", text: "Ask about prices or swaps." },
   ]);
   const [inputMsg, setInputMsg] = useState("");
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -126,8 +137,11 @@ export default function GroceryPage() {
   const loadZip = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    const { data: ob } = await supabase
-      .from("onboarding").select("zip_code").eq("user_id", user.id).single();
+    const { data: ob,error } = await supabase
+      .from("onboarding").select("zip_code,weekly_budget").eq("user_id", user.id).single();
+    if(error){setSaveError("Couldn’t load your budget. Refresh to retry.");return;}
+    setDefaultBudget(ob?.weekly_budget ? String(ob.weekly_budget) : "");
+    setPrefsLoaded(true);
     const zip = ob?.zip_code;
     if (zip) setZipCode(zip);
   },[supabase]);
@@ -189,7 +203,7 @@ export default function GroceryPage() {
 
   // Import a recipe from a URL → append its ingredients to the grocery list.
   const importRecipe = async () => {
-    if (!recipeUrl.trim()) return;
+    if (loadFailed || !recipeUrl.trim()) return;
     setRecipeImporting(true); setRecipeMsg("");
     try {
       const res = await fetch("/api/recipe-import", {
@@ -230,7 +244,7 @@ export default function GroceryPage() {
 
     const { data: lists,error } = await supabase
       .from("grocery_lists")
-      .select("id,meal_plan")
+      .select("id,meal_plan,budget_cents")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(1);
@@ -239,6 +253,7 @@ export default function GroceryPage() {
     if (lists && lists.length > 0) {
       const lid = lists[0].id;
       setListId(lid);
+      setSavedBudget(lists[0].budget_cents ?? null);
       const { data: items, error:itemError } = await supabase
         .from("grocery_items")
         .select("*")
@@ -254,41 +269,45 @@ export default function GroceryPage() {
           category: i.category || "Other", checked: i.checked,
           protein: i.protein_g, reason: i.ai_reason,
         })));
-        setChatMessages([{ role: "ai", text: `Your saved grocery list is loaded — ${items.length} items. Want me to swap anything, adjust for a new goal, or regenerate from scratch?` }]);
+        setChatMessages([{ role: "ai", text: "Ask about prices or swaps. Use Regenerate to update your list." }]);
       }
     }
-    } catch {setSaveError("Cannot load your saved list. Refresh to retry.");}
+    } catch {setLoadFailed(true);setSaveError("Cannot load your saved list. Refresh to retry.");}
     finally {setLoadingList(false);}
   },[supabase]);
   useEffect(() => { loadList(); loadZip(); }, [loadList,loadZip]);
 
-  async function save(items:GroceryItem[],plan:MealDay[]) {
+  async function save(items:GroceryItem[],plan:MealDay[],limit?:number) {
     setSaveError("");
     setGenerating(true);
     try {
-      const {data,error} = await supabase.rpc("save_grocery_plan",{p_list:listId,p_items:items,p_plan:plan});
+      const args={p_list:listId,p_items:items,p_plan:plan};
+      const {data,error} = limit===undefined
+        ? await supabase.rpc("save_grocery_plan",args)
+        : await supabase.rpc("save_budgeted_grocery_plan",{...args,p_budget_cents:limit});
       if(error || !data) throw new Error();
       setListId(data);
       setRetry(null);
       await loadList();
+      setEditing(false);
       return true;
     } catch {
       setSaveError("Could not confirm the save. Retry without generating again.");
-      setRetry({items,plan});
+      setRetry({items,plan,cap:limit});
       return false;
     } finally {setGenerating(false);}
   }
 
   const copyList = () => {
     const categories = ["Protein", "Carbs", "Produce", "Dairy", "Fats", "Other"];
-    const lines = [`GROCERY LIST — $${totalCost.toFixed(2)} total\n`];
+    const lines = [`GROCERY LIST — ${totalCost.toFixed(2)} estimated${unpriced ? " (excludes unpriced items)" : ""}\n`];
     for (const cat of categories) {
       const items = list.filter((i) => i.category === cat);
       if (!items.length) continue;
       lines.push(cat.toUpperCase());
       for (const item of items) {
         const store = item.store ? ` (${item.store})` : "";
-        lines.push(`• ${item.name} × ${item.quantity} — $${item.estimatedPrice.toFixed(2)}${store}`);
+        lines.push(`• ${item.name} × ${item.quantity} — ${item.estimatedPrice ? usd(Math.round(100*item.estimatedPrice)) : "Unpriced"}${store}`);
       }
       lines.push("");
     }
@@ -313,25 +332,17 @@ export default function GroceryPage() {
   };
 
   const generateList = async () => {
+    if (loadFailed || cap===null || !prefsLoaded || generating) return;
     try {
     setSaveError("");setRetry(null);
     setGenerating(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setGenerating(false); return; }
-
-    const { data: onboardingRaw } = await supabase
-      .from("onboarding")
-      .select("goals, meals_per_week, zip_code, weekly_budget, weight_kg")
-      .eq("user_id", user.id)
-      .single();
-    const onboarding = { ...onboardingRaw };
-
     const res = await fetch("/api/grocery-ai", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "generate",
-        userProfile: onboarding,
+        preferences:preferences.trim(),
+        budgetCents:cap,
         selectedStores,
       }),
     });
@@ -356,9 +367,14 @@ export default function GroceryPage() {
         protein: item.protein ?? undefined,
         reason: item.reason ?? undefined,
       }));
-      if(!await save(aiItems,mealPlanSchema.parse(data.meal_plan ?? []))) return;
+      const estimate=estimateCents(aiItems.map(i=>i.estimatedPrice));
+      if(estimate===null || (cap && estimate>cap)){
+        setSaveError("Couldn’t verify a list within budget. Your list is unchanged.");
+        return;
+      }
+      if(!await save(aiItems,mealPlanSchema.length(7).parse(data.meal_plan),cap)) return;
       setFilter("All");
-      setMealPlanOpen(true);
+      setMealPlanOpen(false);
       const storeNote = selectedStores.length > 0 ? ` across ${selectedStores.join(", ")}` : "";
       setChatMessages([{ role: "ai", text: "Saved "+aiItems.length+" items"+storeNote+"." }]);
     } else throw new Error();
@@ -390,24 +406,13 @@ export default function GroceryPage() {
     setChatLoading(true);
     try {
 
-    const { data: { user } } = await supabase.auth.getUser();
-    let onboarding = null;
-    if (user) {
-      const { data: ob } = await supabase
-        .from("onboarding")
-        .select("goals, meals_per_week, zip_code, weekly_budget")
-        .eq("user_id", user.id)
-        .single();
-      onboarding = { ...ob };
-    }
-
     const res = await fetch("/api/grocery-ai", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "chat",
         messages: newMessages,
-        userProfile: onboarding,
+        budgetCents:cap,
         selectedStores,
         currentList: list.map((i) => ({ name: i.name, category: i.category, store: i.store, estimatedPrice: i.estimatedPrice })),
       }),
@@ -423,44 +428,46 @@ export default function GroceryPage() {
     (i) => (filter === "All" || i.category === filter) && i.name.toLowerCase().includes(query.toLowerCase())
   );
 
-  const totalCost = list.reduce((s, i) => s + i.estimatedPrice, 0);
+  const totalCents = list.reduce((s,i)=>s+Math.round(i.estimatedPrice*100),0);
+  const totalCost = totalCents/100;
+  const unpriced = list.filter(i=>!i.estimatedPrice).length;
   const checkedCost = list.filter((i) => i.checked).reduce((s, i) => s + i.estimatedPrice, 0);
   const checkedCount = list.filter((i) => i.checked).length;
 
   const byStore = list.reduce((acc, item) => {
     if (item.store) acc[item.store] = (acc[item.store] || 0) + item.estimatedPrice;
     return acc;
-  }, {} as Record<string, number>);
+  }, Object.create(null) as Record<string, number>);
 
   const visibleStores = showAllStores ? nearbyStores : nearbyStores.slice(0, 8);
 
   return (
-    <div className="px-6 py-8 pb-24 lg:pb-8 max-w-5xl">
-      {saveError && <div role="alert" className="mb-5 text-sm">{saveError} {retry && <button className="text-lime underline" disabled={generating} onClick={()=>save(retry.items,retry.plan)}>Retry save</button>}</div>}
-      {/* Header */}
-      <div className="mb-5 flex flex-col sm:flex-row items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <h1 className="font-display font-black text-3xl text-text-primary">Groceries</h1>
-
+    <div className="groceries max-w-5xl">
+      <h1>Groceries</h1>
+      {list.length>0 && <button className="edit-budget" aria-expanded={editing} aria-controls="budget-editor"
+        onClick={()=>setEditing(v=>!v)} disabled={generating}>
+        {editing ? "Close list settings" : "Edit budget & preferences"} <ChevronDown size={17}/>
+      </button>}
+      <div id="budget-editor" className="budget-editor" hidden={list.length>0 && !editing}>
+        <label htmlFor="limit">Weekly budget</label>
+        <div className="budget-line">
+          <div className="money"><span>$</span>
+            <input id="limit" inputMode="decimal" value={budget} placeholder="No limit"
+              disabled={!prefsLoaded || generating || loadingList} aria-invalid={cap===null}
+              onChange={e=>setBudgetDraft(e.target.value)}/>
           </div>
-          <p className="text-text-secondary">Choose stores or start with a suggested list.</p>
+          <div className="quick-budget">
+            {[50,75,100,0].map(v=><button key={v} disabled={generating || loadingList || !prefsLoaded}
+              aria-pressed={cap===v*100} onClick={()=>setBudgetDraft(v?String(v):"")}>{v ? "$"+v : "No limit"}</button>)}
+          </div>
         </div>
-        <div className="flex w-full sm:w-auto">
-          <button
-            onClick={() => generateList()}
-            disabled={generating || loadingList || recipeImporting}
-            className="w-full justify-center flex-shrink-0 flex items-center gap-2 px-4 py-3 bg-lime text-canvas font-display font-bold text-sm rounded-xl hover:bg-lime-glow transition-all shadow-lime-sm disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {generating ? (
-              <><ForageSpinner size={14} onLight />Building...</>
-            ) : list.length > 0 ? "Regenerate" : "Generate My List"}
-          </button>
-        </div>
-      </div>
-
-      {/* Store finder */}
-      <div className="bg-card border border-border rounded-2xl p-4 mb-6">
+        {cap===null && <p role="alert" className="text-red-400 text-sm">Enter $0.01 to $99,999.99 with up to two decimal places, or choose No limit.</p>}
+        <label htmlFor="shopping-notes">Shopping preferences <span>Optional</span></label>
+        <textarea id="shopping-notes" rows={2} maxLength={500} disabled={generating} value={preferences}
+          onChange={e=>setPreferences(e.target.value)} placeholder="High-protein lunches, no fish, already have rice…"/>
+        <details className="extra-choice">
+          <summary>{selectedStores.length ? selectedStores.join(", ") : "Choose stores"} <ChevronDown size={17}/></summary>
+          <div className="pb-4">
         <div className="flex items-center justify-between gap-3 mb-3">
           <div className="flex items-center gap-2">
             <svg className="w-4 h-4 text-lime" fill="none" viewBox="0 0 20 20">
@@ -587,22 +594,33 @@ export default function GroceryPage() {
           <p className="text-text-muted text-xs mt-2 italic">Leave this blank to use nearby stores.</p>
         )}
 
-        {/* Recipe import */}
-        <div className="mt-4 pt-4 border-t border-border">
+          </div>
+        </details>
+        <div className="build-list">
+          <p>Prices are estimates. Check store prices and ingredient labels.</p>
+          <button disabled={loadFailed || cap===null || generating || loadingList || recipeImporting || !prefsLoaded} onClick={generateList}>
+            {generating ? "Building list…" : list.length ? "Regenerate" : "Generate My List"} <ArrowRight size={17}/>
+          </button>
+        </div>
+      </div>
+        {saveError && <div role="alert" className="text-sm mt-4">{saveError} {retry && <button className="text-lime underline" disabled={generating || (retry.cap!==undefined && cap!==retry.cap)} onClick={()=>save(retry.items,retry.plan,retry.cap)}>Retry save</button>}</div>}
+      <details className="extra-choice mb-5">
+        <summary>Import a recipe <ChevronDown size={17}/></summary>
+        <div className="pb-4">
           <label className="block text-xs text-text-secondary mb-2 uppercase tracking-wider">Import from a recipe URL</label>
           <div className="flex gap-2">
             <input type="url" value={recipeUrl} onChange={(e) => setRecipeUrl(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") importRecipe(); }}
               placeholder="https://… paste a recipe link"
               className="flex-1 min-w-0 bg-surface border border-border rounded-xl px-3 py-2.5 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50" />
-            <button onClick={importRecipe} disabled={generating || loadingList || recipeImporting || !recipeUrl.trim()}
+            <button onClick={importRecipe} disabled={loadFailed || generating || loadingList || recipeImporting || !recipeUrl.trim()}
               className="px-4 bg-lime/15 border border-lime/30 text-lime rounded-xl text-sm font-medium hover:bg-lime/25 transition-all disabled:opacity-40 whitespace-nowrap">
               {recipeImporting ? "Importing…" : "Import"}
             </button>
           </div>
           {recipeMsg && <p className="text-text-muted text-xs mt-2">{recipeMsg}</p>}
         </div>
-      </div>
+      </details>
 
       {/* Meal Plan */}
       {mealPlan.length > 0 && (
@@ -679,53 +697,22 @@ export default function GroceryPage() {
             {[1,2,3].map((i) => <div key={i} className="h-12 bg-surface border border-border rounded-xl animate-pulse" />)}
           </div>
         </div>
-      ) : list.length === 0 ? (
-        <div className="rounded-2xl px-6 py-9 text-center bg-[#f7efd8]">
-          <Image unoptimized src="/market-tote.webp" width={210} height={140} alt="" className="mx-auto mb-4"/>
-          <h3 className="font-serif font-medium tracking-tight text-3xl mb-2">What’s on the menu?</h3>
-          <p className="text-text-secondary text-sm mb-5 max-w-sm mx-auto">
-            {selectedStores.length
-              ? `Build a week’s shopping list for ${selectedStores.join(", ")} around your budget and protein goal.`
-              : "Choose a store above or start with a suggested shopping list for the week."}
-          </p>
-          <button
-            disabled={generating || loadingList || recipeImporting}
-            onClick={() => generateList()}
-            className="px-6 py-3.5 bg-lime text-canvas font-display font-bold rounded-xl uppercase tracking-wider hover:bg-lime-glow transition-all shadow-lime-sm"
-          >
-            Generate My List
-          </button>
-        </div>
-      ) : (
+      ) : list.length === 0 ? null : (
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* List panel */}
           <div className="lg:col-span-3 space-y-4">
-            {/* Cost + store breakdown */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="bg-card border border-border rounded-xl p-4">
-                <p className="text-text-muted text-xs uppercase tracking-wider mb-1">Total Est.</p>
-                <p className="num font-display font-black text-2xl text-lime">${totalCost.toFixed(2)}</p>
+            <section className="list-cost" aria-label="Estimated cost">
+              <p>{unpriced ? "Priced items" : "Estimated total"}</p>
+              <div className="cost-row"><strong>{usd(totalCents)}</strong>
+                {!!savedBudget && <span>of {usd(savedBudget)}</span>}
               </div>
-              {Object.entries(byStore).slice(0, 2).map(([store, cost]) => (
-                <div key={store} className={`rounded-xl p-4 border ${storeColor(store)}`}>
-                  <p className="text-xs uppercase tracking-wider mb-1 opacity-70 truncate">{store}</p>
-                  <p className="num font-display font-black text-2xl">${cost.toFixed(2)}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* Store split (if >2 stores) */}
-            {Object.keys(byStore).length > 2 && (
-              <div className="bg-card border border-border rounded-xl px-4 py-3 flex flex-wrap gap-3">
-                {Object.entries(byStore).map(([store, cost]) => (
-                  <div key={store} className="flex items-center gap-2">
-                    <span className={`px-2 py-0.5 rounded text-xs border ${storeColor(store)}`}>{store}</span>
-                    <span className="num text-text-secondary text-xs font-mono">${cost.toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
+              {!!savedBudget && <>
+                <div className="meter"><i style={{width:Math.min(100,100*totalCents/savedBudget)+"%"}}/></div>
+                <p>{usd(Math.abs(savedBudget-totalCents))} {totalCents>savedBudget?"over budget":"left"}{unpriced ? " before unpriced items" : ""}</p>
+              </>}
+              {unpriced>0 && <p>{unpriced} unpriced item{unpriced===1?"":"s"} excluded.</p>}
+              {Object.entries(byStore).map(([store,cost])=><p key={store} className="cost-row">{store}<span>{usd(Math.round(cost*100))}</span></p>)}
+            </section>
             {checkedCount > 0 && (
               <div className="flex items-center gap-3 px-4 py-2.5 bg-lime/5 border border-lime/20 rounded-xl">
                 <div className="flex-1 h-1.5 bg-surface rounded-full overflow-hidden">
@@ -791,7 +778,7 @@ export default function GroceryPage() {
                         {item.reason && <p className="text-text-muted text-xs mt-1 italic">{item.reason}</p>}
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        <span className="num text-text-primary text-sm font-mono">${item.estimatedPrice.toFixed(2)}</span>
+                        <span className="num text-text-primary text-sm font-mono">{item.estimatedPrice ? usd(Math.round(100*item.estimatedPrice)) : "Unpriced"}</span>
                         <button disabled={generating} aria-label={"Remove "+item.name} onClick={() => removeItem(item.id)}
                           className="opacity-0 group-hover:opacity-100 transition-opacity text-text-muted hover:text-red-400 text-xs">✕</button>
                       </div>
@@ -808,7 +795,6 @@ export default function GroceryPage() {
               <div className="p-4 border-b border-border flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-lime animate-pulse-slow" />
                 <span className="text-text-secondary text-sm font-medium">Grocery Assistant</span>
-                <span className="ml-auto text-text-muted text-xs font-mono">Forage AI</span>
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {chatMessages.map((msg, i) => (
@@ -836,10 +822,10 @@ export default function GroceryPage() {
                     value={inputMsg}
                     onChange={(e) => setInputMsg(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-                    placeholder="Swap items, adjust budget..."
+                    placeholder="Ask about swaps…"
                     className="flex-1 bg-surface border border-border rounded-xl px-3 py-2.5 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50 transition-all"
                   />
-                  <button onClick={sendMessage} disabled={!inputMsg.trim() || chatLoading}
+                  <button onClick={sendMessage} disabled={!inputMsg.trim() || chatLoading || cap===null}
                     className="px-3 py-2.5 bg-lime rounded-xl text-canvas disabled:opacity-40 transition-all hover:bg-lime-glow">
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 16 16">
                       <path d="M2 8h12M8 3l7 5-7 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

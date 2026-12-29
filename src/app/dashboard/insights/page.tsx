@@ -161,7 +161,7 @@ export default function InsightsPage() {
           {weeks.map((w) => (
             <div key={w.label} className="flex-1 flex flex-col items-center gap-1">
               <div className="w-full bg-canvas rounded-md overflow-hidden flex items-end" style={{ height: "100%" }}>
-                <div className="w-full rounded-md transition-all" style={{ height: `${Math.max(4, w.pct)}%`, background: w.pct >= 80 ? "#205c46" : w.pct >= 50 ? "#ad4e28" : "#bdc8bf" }} />
+                <div className="w-full rounded-md transition-all" style={{ height: `${Math.max(4, w.pct)}%`, background: w.pct >= 80 ? "#b6e59c" : w.pct >= 50 ? "#e9bb86" : "#353837" }} />
               </div>
               <span className="text-text-muted text-[9px] font-mono">{w.label}</span>
             </div>

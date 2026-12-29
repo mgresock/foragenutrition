@@ -1,32 +1,33 @@
 .today {font-variant-numeric:tabular-nums}
 .today header p {color:var(--muted);font-weight:550;font-size:14px;margin-bottom:10px;min-height:21px}
 .today header h1 {margin-bottom:24px;overflow-wrap:anywhere}
-.today header em,.market em {color:var(--clay)}
+.today header em,.market em {font-style:normal}
+.market img {filter:grayscale(.38);opacity:.9}
 .day-grid {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);gap:clamp(20px,2.2vw,38px)}
 .journal,.extras {display:flex;flex-direction:column;gap:24px;min-width:0}
-.day-summary {display:grid;grid-template-columns:41% 1fr;background:#e8efdf;overflow:hidden;border-radius:22px}
-.calorie-dial {background:#184b39;color:#fffdf2;display:grid;justify-items:center;align-content:center;text-align:center;gap:13px;padding:24px 5%;font-size:14px;font-weight:550}
-.calorie-dial div {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:min(92%,183px);aspect-ratio:1;line-height:1.2;font-weight:500;font-size:13px;color:#e2ecda}
-.calorie-dial strong {font-size:clamp(31px,3.1vw,46px);font-weight:550;letter-spacing:-.055em;color:#fffdf2}
+.day-summary {display:grid;grid-template-columns:41% 1fr;background:#151717;overflow:hidden;border:1px solid #282b2a;border-radius:17px}
+.calorie-dial {background:#151717;color:#f3f5f1;display:grid;justify-items:center;align-content:center;text-align:center;gap:13px;padding:24px 5%;font-size:14px;font-weight:550}
+.calorie-dial div {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:min(92%,183px);aspect-ratio:1;line-height:1.2;font-weight:500;font-size:13px;color:#b9bfba}
+.calorie-dial strong {font-size:clamp(31px,3.1vw,46px);font-weight:550;letter-spacing:-.055em;color:#f3f5f1}
 .calorie-dial svg {position:absolute;inset:0;fill:none;stroke-width:6;transform:rotate(-90deg)}
 .calorie-dial circle {transition:stroke-dashoffset .85s ease-out}
 .nutrients {padding:24px clamp(20px,2.35vw,45px);display:grid;gap:15px;align-content:space-evenly}
 .nutrients a,.day-heading,.day-heading a,.nutrients p,.market span,.usage span {display:flex;align-items:center;justify-content:space-between;gap:8px}
 .nutrients a {font-weight:650;font-size:18px;letter-spacing:-.035em}
 .nutrients p {font-weight:550;font-size:14px;margin-bottom:6px}
-.nutrients p span {font-weight:450;color:#475f50}
+.nutrients p span {font-weight:450;color:#bcbfbc}
 .nutrients b {color:var(--ink)}
-.meter {height:7px;background:#1638261a;border-radius:20px;overflow:hidden}
+.meter {height:7px;background:#2c302d;border-radius:20px;overflow:hidden}
 .meter i {display:block;height:100%;border-radius:inherit;transition:width .85s cubic-bezier(.18,.7,.26,1)}
-.today h2 {font:500 30px/1.1 var(--font-serif);letter-spacing:-.04em;padding-top:.13em}
+.today h2 {font:550 23px/1.2 var(--font-body);letter-spacing:-.04em;padding-top:.13em}
 .day-heading a,.market span,.usage span {font-size:14px;font-weight:625;color:var(--fern)}
 .today a svg,.market img {transition:transform .3s}
 .today a:hover svg:last-child {transform:translateX(3px)}
 .meals,.week {padding:8px 0 0}
 .invitation,.week>p {color:var(--muted);font-size:15px;margin-top:6px}
 .meal-tools {display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:17px 0 8px}
-.meal-tools a {display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:550;background:var(--milk);border:1px solid #d2dbcf;padding:13px 4px;border-radius:13px;transition:background .2s,transform .25s}
-.meal-tools a:hover {background:#e8efdf;transform:translateY(-2px)}
+.meal-tools a {display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:550;background:var(--milk);border:1px solid #2d302e;padding:13px 4px;border-radius:13px;transition:background .2s,transform .25s}
+.meal-tools a:hover {background:#1d201f;transform:translateY(-2px)}
 .entry {padding:18px 0;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--stroke);font-size:14px}
 .entry time,.entry small,.week-bars small {font-size:12.5px;color:var(--muted)}
 .entry span {font-weight:600;flex:1;overflow-wrap:anywhere;font-size:16px}
@@ -35,31 +36,31 @@
 .week {border-top:1px solid var(--stroke);padding-top:24px}
 .week-bars {display:grid;grid-template-columns:repeat(7,1fr);padding-top:18px}
 .week-bars a {display:grid;text-align:center;justify-items:center;gap:7px;font-size:13px}
-.week-bars a div {display:flex;align-items:flex-end;width:min(60%,39px);height:94px;border-radius:8px;background:#f2f3eb;border:1px solid #dfe4d7;overflow:hidden}
-.week-bars i {width:100%;border-radius:7px;background:#82a17f;transition:height .65s ease,background .2s}
+.week-bars a div {display:flex;align-items:flex-end;width:min(60%,39px);height:94px;border-radius:8px;background:#191b1b;border:1px solid #2b302d;overflow:hidden}
+.week-bars i {width:100%;border-radius:7px;background:#8cae81;transition:height .65s ease,background .2s}
 .week-bars a[aria-current] {font-weight:700}
 .week-bars a[aria-current] i {background:var(--fern)}
-.week-bars a:hover div {background:#f3e1cf}
+.week-bars a:hover div {background:#313631}
 .week-bars a:hover i {background:var(--clay)}
-.market,.water {border-radius:21px;position:relative;padding:clamp(22px,2vw,34px)}
-.market {background:#f5e8c8;overflow:hidden;isolation:isolate}
-.market h2 {font-size:clamp(29px,2.6vw,42px);line-height:.99;margin:5px 0 25px}
+.market,.water {border:1px solid var(--stroke);border-radius:17px;position:relative;padding:clamp(22px,2vw,34px)}
+.market {background:#111313;overflow:hidden;isolation:isolate}
+.market h2 {font-size:clamp(21px,1.8vw,28px);line-height:.99;margin:5px 0 25px}
 .market span,.usage span {justify-content:start}
 .market img {position:absolute;right:-8%;width:62%;bottom:7%;z-index:-1;transform:rotate(-5deg)}
 .market:hover img {transform:translateY(-5px) rotate(1deg)}
-.water {background:#e4eff1;color:#19485b}
+.water {background:#111313;color:#f3f5f1}
 .water>p {margin:16px 0 10px;font-size:14px}
 .water b {font-size:24px;letter-spacing:-.04em;font-weight:600}
 .water small {font-size:13px}
-.water .meter {background:#c6dde4;margin-bottom:6px}
-.water .meter i {background:#347996}
+.water .meter {background:#2c302d;margin-bottom:6px}
+.water .meter i {background:#9ec2d9}
 .water div:last-of-type,.water form {display:flex;gap:6px;margin-top:17px}
 .water form {margin-top:8px}
-.water input,.water button {padding:11px 2px;font-weight:575;font-size:13px;background:#ffffffb3;border-radius:10px;transition:background .2s,color .2s}
+.water input,.water button {padding:11px 2px;font-weight:575;font-size:13px;background:#202323;border-radius:10px;transition:background .2s,color .2s}
 .water button {flex:1}
 .water input {flex:3;min-width:0;width:0;padding-left:10px;font-weight:450}
-.water input::placeholder {color:#486573}
-.water button:hover,.water form button {color:white;background:#246079}
+.water input::placeholder {color:#a6aba7}
+.water button:hover,.water form button {color:white;background:#344544}
 .water button:disabled {opacity:.6}
 .shortcuts a,.usage {display:flex;align-items:center;gap:13px;padding:15px 4px;border-bottom:1px solid var(--stroke);font-size:15px;font-weight:550}
 .shortcuts a:hover {color:var(--clay)}
@@ -71,9 +72,9 @@
   .market img {width:min(50%,234px);right:2%}
 }
 @media(max-width:590px){
-  .today header h1 {font-size:clamp(29px,8.3vw,38px);margin-bottom:17px}
+  .today header h1 {font-size:clamp(24px,6.8vw,32px);margin-bottom:17px}
   .today header p {font-size:13px;margin-bottom:6px}
-  .today h2 {font-size:27px}
+  .today h2 {font-size:21px}
   .calorie-dial {font-size:12px;gap:10px;padding:14px 5px}
   .calorie-dial div {font-size:11px;width:min(98%,150px)}
   .calorie-dial strong {font-size:clamp(23px,7.6vw,34px)}
@@ -89,10 +90,13 @@
   .journal,.extras {gap:18px}
   .week-bars small {font-size:11px}
   .week-bars a div {height:64px}
-  .market h2 {font-size:33px}
+  .market h2 {font-size:24px}
   .market img {right:-3%;width:56%}
 }
 .quiet-week a {display:flex;flex-direction:column-reverse;align-items:center;color:var(--muted)}
-.quiet-week b {display:grid;place-items:center;width:min(100%,42px);aspect-ratio:1;border-radius:50%;background:#edf0e6;color:var(--ink);font-size:15px;font-weight:550;transition:background .2s}
-.quiet-week [aria-current] b {background:var(--fern);color:white}
-.quiet-week a:hover b {background:var(--clay);color:white}
+.quiet-week b {display:grid;place-items:center;width:min(100%,42px);aspect-ratio:1;border-radius:50%;background:#191b1b;color:var(--ink);font-size:15px;font-weight:550;transition:background .2s}
+.quiet-week [aria-current] b {background:var(--fern);color:var(--paper)}
+.quiet-week a:hover b {background:var(--clay);color:var(--paper)}
+.nutrients a.phase-note{font-size:13px;color:var(--muted);letter-spacing:0;font-weight:450;margin-top:-10px}
+.nutrients a.phase-note:hover{color:var(--fern)}
+@media(max-width:590px){.nutrients a.phase-note{font-size:12px;margin-top:-6px}}

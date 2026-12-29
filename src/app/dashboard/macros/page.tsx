@@ -1,4 +1,5 @@
 "use client";
+import {clearInsights} from "@/lib/insight-cache";
 import {withGoal} from "@/lib/nutrition";
 
 import { useEffect, useState } from "react";
@@ -98,6 +99,7 @@ export default function MacroCalculatorPage() {
     if (weightKg > 0) {
       await supabase.from("weight_logs").insert({ user_id: user.id, weight_kg: Math.round(weightKg * 10) / 10 }).then(() => {}, () => {});
     }
+    clearInsights();
     setSaveState("saved");
     setTimeout(() => setSaveState("idle"), 3000);
   };

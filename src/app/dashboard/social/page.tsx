@@ -79,14 +79,14 @@ function FriendCard({ f }: { f: FriendProgress }) {
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <span className="text-text-muted text-[10px] w-12 flex-shrink-0">Calories</span>
-            <GoalBar value={f.today.calories} max={CALORIE_GOAL} color="#205c46" />
+            <GoalBar value={f.today.calories} max={CALORIE_GOAL} color="#b6e59c" />
             <span className="num text-lime text-[10px] font-mono w-14 text-right flex-shrink-0">
               {f.today.calories}<span className="text-text-muted">/{CALORIE_GOAL}</span>
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-text-muted text-[10px] w-12 flex-shrink-0">Protein</span>
-            <GoalBar value={f.today.protein} max={PROTEIN_GOAL} color="#246480" />
+            <GoalBar value={f.today.protein} max={PROTEIN_GOAL} color="#9ec2d9" />
             <span className="num text-cyan-app text-[10px] font-mono w-14 text-right flex-shrink-0">
               {f.today.protein}g<span className="text-text-muted">/{PROTEIN_GOAL}g</span>
             </span>

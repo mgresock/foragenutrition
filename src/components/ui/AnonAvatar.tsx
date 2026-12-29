@@ -8,11 +8,11 @@ export function AnonAvatar({ size = 40, className = "" }: { size?: number; class
       className={className}
       style={{ borderRadius: "50%" }}
     >
-      <rect width="40" height="40" rx="20" fill="#e1eadf" />
+      <rect width="40" height="40" rx="20" fill="#303432" />
       {/* Head */}
-      <circle cx="20" cy="15" r="7" fill="#456957" />
+      <circle cx="20" cy="15" r="7" fill="#afb9af" />
       {/* Body / shoulders */}
-      <path d="M6 38 C6 28 34 28 34 38" fill="#456957" />
+      <path d="M6 38 C6 28 34 28 34 38" fill="#afb9af" />
     </svg>
   );
 }

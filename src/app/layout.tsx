@@ -7,7 +7,7 @@ import "./globals.css";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#faf8f2",
+  themeColor: "#090a0a",
   viewportFit: "cover",
 };
 
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
   other: {
     "mobile-web-app-capable": "yes",
-    "msapplication-TileColor": "#faf8f2",
+    "msapplication-TileColor": "#090a0a",
     "msapplication-tap-highlight": "no",
   },
 };
