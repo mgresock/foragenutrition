@@ -75,8 +75,8 @@ Rules:
 
     const response = await client.messages.create({
       model: FAST_MODEL,
-      max_tokens: 3000,
-      ...effort("medium"),
+      max_tokens: 6000,
+      ...effort("low"),
       messages: [{ role: "user", content: prompt }],
     });
 
