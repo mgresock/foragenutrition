@@ -9,35 +9,25 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Editorial Ledger palette — near-black canvas + solid dark green
-        canvas:  "#101510",   // black
-        surface: "#151d17",
-        card:    "#1a231c",
-        border:       "#303d32",   // hairline
-        "border-bright": "#50604e",
-        lime: {
-          DEFAULT: "#c1f56c",   // solid dark green accent (opaque, not neon)
-          dim:     "#86b84a",
-          glow:    "#d4fe95",
-        },
-        amber: {
-          app: "#FF9F0A",
-          dim: "#C47B00",
-        },
-        cyan: {
-          app: "#32ADE6",
-          dim: "#0071A4",
-        },
-        text: {
-          primary:   "#f6f7ed",   // warm off-white ink
-          secondary: "#c2cabc",   // WCAG AA on canvas/surface/card
-          muted:     "#9eae9e",   // WCAG AA (>=4.9:1) — was #565c46 which failed
-        },
+        canvas: "#faf9f4",
+        surface: "#f2f3eb",
+        card: "#fffefa",
+        border: "#dfE3d9",
+        "border-bright": "#acb8ae",
+        lime: { DEFAULT: "#185844", dim: "#113b2d", glow: "#0e4231" },
+        amber: { app: "#ab4b27", dim: "#8d3918" },
+        cyan: { app: "#246480", dim: "#124962" },
+        text: { primary: "#19372c", secondary: "#465c53", muted: "#60716a" },
+        red: { 300:"#9a2f1f",400:"#b33825",500:"#ae3728" },
+        orange: { 300:"#a64122",400:"#b84f22" },
+        emerald:{400:"#25765c"},purple:{400:"#735184"},violet:{400:"#685080"},
+        yellow:{400:"#885414"},pink:{400:"#a53056"},
       },
       fontFamily: {
-        display: ["Archivo Variable", "Archivo", "-apple-system", "Segoe UI", "sans-serif"],
-        body:    ["Manrope Variable", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-        mono:    ["IBM Plex Mono", "ui-monospace", "monospace"],
+        display: ["DM Sans Variable","system-ui","sans-serif"],
+        body: ["DM Sans Variable","system-ui","sans-serif"],
+        mono: ["DM Sans Variable","system-ui","sans-serif"],
+        serif: ["Newsreader Variable","Georgia","serif"],
       },
       // Slightly softened corners — small radius on panels/buttons/inputs,
       // `full` restored to circular for avatars, dots, spinners, FAB.
@@ -47,9 +37,9 @@ const config: Config = {
         DEFAULT: "4px",
         md:   "5px",
         lg:   "6px",
-        xl:   "8px",
-        "2xl": "10px",
-        "3xl": "12px",
+        xl:   "12px",
+        "2xl": "18px",
+        "3xl": "22px",
         full: "9999px",
       },
       backgroundImage: {
@@ -80,10 +70,8 @@ const config: Config = {
         },
       },
       boxShadow: {
-        // Editorial Ledger: flat broadsheet — no elevation, hairline borders do
-        // the separating. Keep the acid-lime glow on primary CTAs (per reference).
-        "lime-glow":  "0 0 28px rgba(47,158,68,0.35)",
-        "lime-sm":    "0 0 12px rgba(47,158,68,0.25)",
+        "lime-glow": "none",
+        "lime-sm": "none",
         card:         "none",
         "card-hover": "none",
       },

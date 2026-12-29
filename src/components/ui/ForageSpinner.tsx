@@ -1,6 +1,6 @@
 /**
  * Forage branded spinner — logo mark with a rotating arc around it.
- * Use `onLight` when placed on a lime/bright background (e.g. inside buttons).
+ * Use `onLight` when placed on a forest green background (e.g. inside buttons).
  */
 export function ForageSpinner({
   size = 20,
@@ -11,9 +11,9 @@ export function ForageSpinner({
   onLight?: boolean;
   className?: string;
 }) {
-  const arc = onLight ? "#000000" : "#2f9e44";
-  const arcFade = onLight ? "rgba(0,0,0,0.25)" : "rgba(47,158,68,0.25)";
-  const mark = onLight ? "#000000" : "#2f9e44";
+  const arc = onLight ? "#fffefa" : "#205c46";
+  const arcFade = onLight ? "rgba(255,255,255,0.25)" : "rgba(47,158,68,0.25)";
+  const mark = onLight ? "#fffefa" : "#205c46";
 
   return (
     <span

@@ -95,3 +95,17 @@ test("macro calculator computes a personalized daily target", async ({ page }) =
   await page.getByRole("button", { name: /lbs \/ ft/ }).click();
   await expect(page.getByText(/kcal/).first()).toBeVisible();
 });
+
+test("phone dashboard opens the requested meal method and calendar day", async ({page}) => {
+  await page.setViewportSize({width:375,height:812});
+  await login(page);
+  await page.goto("/dashboard");
+  await page.getByRole("link",{name:"Photo",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Photo",exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.goto("/dashboard");
+  const olderDay = page.getByRole("link",{name:/^\d{4}-\d{2}-\d{2}, .* kcal$/}).first();
+  const date = (await olderDay.getAttribute("aria-label"))!.split(",")[0];
+  await olderDay.click();
+  await page.getByRole("button",{name:"Search",exact:true}).click();
+  await expect(page.locator('input[type="datetime-local"]').first()).toHaveValue(new RegExp("^"+date+"T"));
+});

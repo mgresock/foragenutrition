@@ -98,11 +98,11 @@ export default function InsightsPage() {
       <div className="px-5 sm:px-8 py-8 pb-24 lg:pb-8 max-w-5xl">
         <p className="text-lime text-xs font-mono uppercase tracking-[0.2em] mb-1.5">12-Week Window</p>
         <h1 className="font-display font-black text-4xl sm:text-5xl uppercase tracking-tight leading-[0.95] text-text-primary">Insights</h1>
-        <p className="text-text-secondary mt-2 mb-8">Adherence, body comp, spend, and milestones in one view.</p>
+        <p className="text-text-secondary mt-2 mb-8">See how your nutrition and grocery spending change over time.</p>
         <div className="bg-card border border-border rounded-2xl p-12 text-center">
           <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-lime/10 border border-lime/20 flex items-center justify-center text-lime animate-pulse-slow"><Icon name="chart" className="w-7 h-7" /></div>
           <p className="font-display font-bold text-text-primary text-lg">No insights yet.</p>
-          <p className="text-text-muted text-sm mt-1.5 mb-6 max-w-sm mx-auto">Log meals for a few days and your adherence trend, streak, body comp, and achievements will unlock here.</p>
+          <p className="text-text-muted text-sm mt-1.5 mb-6 max-w-sm mx-auto">Log a few days of meals to see your trends here.</p>
           <div className="flex flex-wrap items-center justify-center gap-2 mb-7">
             {ACHIEVEMENTS.slice(0, 5).map((a) => (
               <span key={a.id} className="w-10 h-10 rounded-xl bg-surface border border-border flex items-center justify-center text-text-muted opacity-50" title={a.label}><Icon name={a.icon} className="w-5 h-5" /></span>
@@ -136,7 +136,7 @@ export default function InsightsPage() {
     <div className="px-5 sm:px-8 py-8 pb-24 lg:pb-8 max-w-5xl">
       <p className="text-lime text-xs font-mono uppercase tracking-[0.2em] mb-1.5">12-Week Window</p>
       <h1 className="font-display font-black text-4xl sm:text-5xl uppercase tracking-tight leading-[0.95] text-text-primary">Insights</h1>
-      <p className="text-text-secondary mt-2 mb-8">Adherence, body comp, spend, and milestones in one view.</p>
+      <p className="text-text-secondary mt-2 mb-8">See how your nutrition and grocery spending change over time.</p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {topCards.map((c) => (
@@ -161,7 +161,7 @@ export default function InsightsPage() {
           {weeks.map((w) => (
             <div key={w.label} className="flex-1 flex flex-col items-center gap-1">
               <div className="w-full bg-canvas rounded-md overflow-hidden flex items-end" style={{ height: "100%" }}>
-                <div className="w-full rounded-md transition-all" style={{ height: `${Math.max(4, w.pct)}%`, background: w.pct >= 80 ? "#2f9e44" : w.pct >= 50 ? "#FF9F0A" : "#3a3a3a" }} />
+                <div className="w-full rounded-md transition-all" style={{ height: `${Math.max(4, w.pct)}%`, background: w.pct >= 80 ? "#205c46" : w.pct >= 50 ? "#ad4e28" : "#bdc8bf" }} />
               </div>
               <span className="text-text-muted text-[9px] font-mono">{w.label}</span>
             </div>

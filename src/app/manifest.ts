@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Track nutrition, plan meals and shop within your budget.",
     start_url: "/dashboard",
     display: "standalone",
-    background_color: "#101510",
-    theme_color: "#101510",
+    background_color: "#faf8f2",
+    theme_color: "#faf8f2",
     orientation: "portrait",
     icons: [
       { src: "/api/icon/192", sizes: "192x192", type: "image/png", purpose: "maskable" },

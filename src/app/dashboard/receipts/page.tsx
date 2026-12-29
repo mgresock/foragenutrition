@@ -97,7 +97,7 @@ export default function ReceiptsPage() {
   return (
     <div className="px-6 py-8 pb-24 lg:pb-8 max-w-5xl">
       <div className="mb-8">
-        <h1 className="font-display font-black text-3xl text-text-primary">Receipt Tracker</h1>
+        <h1 className="font-display font-black text-3xl text-text-primary">Receipts</h1>
         <p className="text-text-secondary mt-1">Scan receipts for spending insights and AI nutrition analysis.</p>
         {scanError && <p role="alert" className="text-red-400 text-sm mt-3">{scanError}</p>}
       </div>

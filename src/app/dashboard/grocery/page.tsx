@@ -1,10 +1,11 @@
 "use client";
+import Image from "next/image";
 
 import {mealPlanSchema} from "@/lib/validation";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
-import { Icon, type IconName } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import { fetchNearbyStores, type NearbyStore } from "@/lib/overpass";
 
 interface GroceryItem {
@@ -51,7 +52,7 @@ function ManualStoreInput({ onAdd }: { onAdd: (name: string) => void }) {
         value={val}
         onChange={(e) => setVal(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && submit()}
-        placeholder="Add a store manually (e.g. Wegmans, Costco…)"
+        placeholder="Store name"
         className="flex-1 bg-surface border border-border rounded-lg px-3 py-1.5 text-text-primary placeholder-text-muted text-xs focus:outline-none focus:border-lime/50 transition-all"
       />
       <button
@@ -445,19 +446,16 @@ export default function GroceryPage() {
           </div>
           <p className="text-text-secondary">Choose stores or start with a suggested list.</p>
         </div>
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex w-full sm:w-auto">
           <button
             onClick={() => generateList()}
             disabled={generating || loadingList || recipeImporting}
-            className="flex-shrink-0 flex items-center gap-2 px-4 py-2.5 bg-lime text-canvas font-display font-bold text-sm rounded-xl hover:bg-lime-glow transition-all shadow-lime-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full justify-center flex-shrink-0 flex items-center gap-2 px-4 py-3 bg-lime text-canvas font-display font-bold text-sm rounded-xl hover:bg-lime-glow transition-all shadow-lime-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {generating ? (
               <><ForageSpinner size={14} onLight />Building...</>
             ) : list.length > 0 ? "Regenerate" : "Generate My List"}
           </button>
-          {selectedStores.length === 0 && !generating && (
-            <p className="text-text-muted text-xs">Stores optional</p>
-          )}
         </div>
       </div>
 
@@ -586,7 +584,7 @@ export default function GroceryPage() {
         <ManualStoreInput onAdd={addManualStore} />
 
         {selectedStores.length === 0 && !loadingStores && (
-          <p className="text-text-muted text-xs mt-2 italic">No stores selected — AI will pick stores for your area.</p>
+          <p className="text-text-muted text-xs mt-2 italic">Leave this blank to use nearby stores.</p>
         )}
 
         {/* Recipe import */}
@@ -682,19 +680,14 @@ export default function GroceryPage() {
           </div>
         </div>
       ) : list.length === 0 ? (
-        <div className="bg-card border border-border rounded-2xl p-12 text-center">
-          <div className="w-20 h-20 mx-auto mb-5 rounded-full bg-lime/10 border border-lime/20 flex items-center justify-center text-lime animate-pulse-slow"><Icon name="cart" className="w-9 h-9" /></div>
-          <h3 className="font-display font-bold text-text-primary text-xl mb-2">Let&apos;s build your week.</h3>
+        <div className="rounded-2xl px-6 py-9 text-center bg-[#f7efd8]">
+          <Image unoptimized src="/market-tote.webp" width={210} height={140} alt="" className="mx-auto mb-4"/>
+          <h3 className="font-serif font-medium tracking-tight text-3xl mb-2">What’s on the menu?</h3>
           <p className="text-text-secondary text-sm mb-5 max-w-sm mx-auto">
-            {selectedStores.length > 0
-              ? `Ready to build a high-protein, on-budget list for ${selectedStores.join(", ")}.`
-              : "Pick your local stores above, or hit Generate and AI plans 7 days of meals + the exact items to buy."}
+            {selectedStores.length
+              ? `Build a week’s shopping list for ${selectedStores.join(", ")} around your budget and protein goal.`
+              : "Choose a store above or start with a suggested shopping list for the week."}
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-2 mb-7 text-xs">
-            {[{ icon: "dumbbell", t: "High-protein" }, { icon: "wallet", t: "On budget" }, { icon: "calendar", t: "7-day plan" }].map((b) => (
-              <span key={b.t} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border rounded-full text-text-secondary"><Icon name={b.icon as IconName} className="w-3.5 h-3.5 text-text-muted" /> {b.t}</span>
-            ))}
-          </div>
           <button
             disabled={generating || loadingList || recipeImporting}
             onClick={() => generateList()}

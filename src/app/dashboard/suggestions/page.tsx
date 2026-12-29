@@ -86,16 +86,15 @@ export default function SuggestionsPage() {
     <div className="px-6 py-8 pb-24 lg:pb-8 max-w-2xl">
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <p className="text-text-muted text-xs font-mono uppercase tracking-wider mb-1">Daily</p>
-          <h1 className="font-display font-black text-3xl text-text-primary">Suggestions</h1>
-          <p className="text-text-secondary mt-1 text-sm">Personalized tips and budget meal ideas, refreshed daily.</p>
+          <h1 className="font-display font-black text-3xl text-text-primary">Meal ideas</h1>
+          <p className="text-text-secondary mt-1 text-sm">Ideas for your goals and budget, updated daily.</p>
         </div>
         {!loading && (
           <button
             onClick={() => load(true, extraContext)}
             className="flex-shrink-0 px-3 py-2 bg-card border border-border rounded-xl text-text-muted text-xs hover:text-text-secondary hover:border-border-bright transition-all"
           >
-            Refresh ↺
+            Refresh
           </button>
         )}
       </div>

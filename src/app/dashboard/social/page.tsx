@@ -79,14 +79,14 @@ function FriendCard({ f }: { f: FriendProgress }) {
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <span className="text-text-muted text-[10px] w-12 flex-shrink-0">Calories</span>
-            <GoalBar value={f.today.calories} max={CALORIE_GOAL} color="#2f9e44" />
+            <GoalBar value={f.today.calories} max={CALORIE_GOAL} color="#205c46" />
             <span className="num text-lime text-[10px] font-mono w-14 text-right flex-shrink-0">
               {f.today.calories}<span className="text-text-muted">/{CALORIE_GOAL}</span>
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-text-muted text-[10px] w-12 flex-shrink-0">Protein</span>
-            <GoalBar value={f.today.protein} max={PROTEIN_GOAL} color="#32ADE6" />
+            <GoalBar value={f.today.protein} max={PROTEIN_GOAL} color="#246480" />
             <span className="num text-cyan-app text-[10px] font-mono w-14 text-right flex-shrink-0">
               {f.today.protein}g<span className="text-text-muted">/{PROTEIN_GOAL}g</span>
             </span>
@@ -309,7 +309,7 @@ export default function SocialPage() {
 
   return (
     <div className="px-4 py-6 pb-28 lg:pb-8 max-w-2xl">
-      <h1 className="font-display font-black text-3xl text-text-primary mb-1">Social</h1>
+      <h1 className="font-display font-black text-3xl text-text-primary mb-1">Friends</h1>
       <p className="text-text-secondary text-sm mb-6">Connect with friends and track goals together.</p>
 
       <div className="flex bg-surface border border-border rounded-xl p-1 gap-1 mb-6">

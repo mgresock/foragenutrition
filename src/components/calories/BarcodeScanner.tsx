@@ -49,7 +49,7 @@ export function BarcodeScanner({ onDetect, onClose }: { onDetect: (code: string)
   }, [onDetect]);
 
   return (
-    <div className="fixed inset-0 z-[60] bg-black flex flex-col">
+    <div className="fixed inset-0 z-[60] bg-canvas flex flex-col">
       <div className="flex items-center justify-between px-5 py-4" style={{ paddingTop: "calc(env(safe-area-inset-top,0px) + 12px)" }}>
         <span className="font-display font-bold text-text-primary text-sm uppercase tracking-wider">Scan Barcode</span>
         <button onClick={onClose} aria-label="Close scanner" className="w-9 h-9 rounded-full bg-card border border-border flex items-center justify-center text-text-secondary hover:text-text-primary text-sm">✕</button>
@@ -61,11 +61,11 @@ export function BarcodeScanner({ onDetect, onClose }: { onDetect: (code: string)
         {!error && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="w-[78%] max-w-sm aspect-[1.6] rounded-2xl border-2 border-lime/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]" />
-            <p className="absolute bottom-[18%] text-text-secondary text-xs font-mono">Center the barcode in the frame</p>
+            <p className="absolute bottom-[18%] text-white text-xs font-mono">Center the barcode in the frame</p>
           </div>
         )}
         {error && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-8 text-center bg-black/80">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-8 text-center bg-canvas/95">
             <p className="text-text-secondary text-sm leading-relaxed">{error}</p>
             <button onClick={onClose} className="px-5 py-2.5 bg-card border border-border rounded-xl text-text-primary text-sm">Close</button>
           </div>

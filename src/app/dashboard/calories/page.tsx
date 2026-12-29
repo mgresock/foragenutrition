@@ -8,6 +8,7 @@ import { FoodSearchTab, type FoodLogEntry } from "@/components/calories/FoodSear
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { computeTargets, goalFromGoals } from "@/lib/nutrition";
 import Link from "next/link";
+import {useSearchParams} from "next/navigation";
 
 // Share of the daily calorie target per time-of-day slot (meal-time targets).
 const SLOT_FRACTION: Record<string, number> = { Morning: 0.30, Afternoon: 0.35, Evening: 0.30, Night: 0.05 };
@@ -115,17 +116,17 @@ function MacroRing({ protein, carbs, fat }: { protein: number; carbs: number; fa
 
   return (
     <svg width="128" height="128" viewBox="0 0 100 100" className="-rotate-90">
-      <circle cx="50" cy="50" r="40" fill="none" stroke="#1a1f12" strokeWidth="12" />
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#e1eadf" strokeWidth="12" />
       {/* protein - lime */}
-      <circle cx="50" cy="50" r="40" fill="none" stroke="#2f9e44" strokeWidth="12"
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#205c46" strokeWidth="12"
         strokeDasharray={`${Math.max(0, pLen - gap)} ${C - Math.max(0, pLen - gap)}`}
         strokeDashoffset="0" strokeLinecap="round" />
       {/* carbs - amber */}
-      <circle cx="50" cy="50" r="40" fill="none" stroke="#FF9F0A" strokeWidth="12"
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#ad4e28" strokeWidth="12"
         strokeDasharray={`${Math.max(0, cLen - gap)} ${C - Math.max(0, cLen - gap)}`}
         strokeDashoffset={`${-(pLen)}`} strokeLinecap="round" />
       {/* fat - cyan */}
-      <circle cx="50" cy="50" r="40" fill="none" stroke="#32ADE6" strokeWidth="12"
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#246480" strokeWidth="12"
         strokeDasharray={`${Math.max(0, fLen - gap)} ${C - Math.max(0, fLen - gap)}`}
         strokeDashoffset={`${-(pLen + cLen)}`} strokeLinecap="round" />
     </svg>
@@ -517,7 +518,7 @@ function EntryDetailModal({ entry, onClose, onDelete, onUpdate }: { entry: MealL
   );
 }
 
-const ITEM_COLORS = ["#2f9e44", "#32ADE6", "#FF9F0A", "#a78bfa", "#f472b6", "#34d399", "#fb923c"];
+const ITEM_COLORS = ["#205c46", "#246480", "#ad4e28", "#735184", "#9c415a", "#26775d", "#b64b1c"];
 
 interface MealGroup { label: string; emoji: string; entries: MealLog[]; }
 
@@ -677,6 +678,17 @@ export default function CaloriesPage() {
   const [compError, setCompError] = useState<string | null>(null);
   const [userTier, setUserTier] = useState<"free" | "pro">("free");
   const [userEmail, setUserEmail] = useState("");
+  const params = useSearchParams();
+  useEffect(()=>{
+    const method = params.get("method");
+    setActiveTab(method && ["search","build","camera","describe","brand","manual"].includes(method) ? method as Tab : "log");
+    const value = params.get("date");
+    const date = new Date(value+"T00:00:00");
+    const now = new Date();
+    now.setHours(0,0,0,0);
+    const next = value && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) && date <= now && toLocalInput(date).slice(0,10) === value ? date : now;
+    setSelectedDate(prev=>prev.getTime()===next.getTime()?prev:next);
+  },[params]);
   const [selectedDate, setSelectedDate] = useState<Date>(() => { const d = new Date(); d.setHours(0,0,0,0); return d; });
   // Backdated logging: the timestamp new entries are saved with (defaults to the
   // selected day at the current time so logging a missed meal "lands" correctly).
@@ -734,7 +746,10 @@ export default function CaloriesPage() {
       .eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
     if (data) setTemplates(data as MealLog[]);
   },[supabase]);
+  // A date shortcut or fast day changes can leave multiple requests in flight.
+  const latestLogRequest = useRef(0);
   const loadLogs = useCallback(async (date: Date) => {
+    const request = ++latestLogRequest.current;
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     const dayStart = new Date(date); dayStart.setHours(0, 0, 0, 0);
@@ -744,7 +759,7 @@ export default function CaloriesPage() {
       .eq("user_id", user.id)
       .gte("logged_at", dayStart.toISOString()).lte("logged_at", dayEnd.toISOString())
       .order("logged_at", { ascending: false }).limit(100);
-    if (data) setLogs(data);
+    if (data && request === latestLogRequest.current) setLogs(data);
   },[supabase]);
 
   // Distinct recently-logged foods for one-tap re-logging (last 21 days).
@@ -786,6 +801,7 @@ export default function CaloriesPage() {
 
   useEffect(() => { initLoad(); }, [initLoad]);
   useEffect(() => {
+    setLogs([]);
     loadLogs(selectedDate);
     // Keep the "logging for" timestamp on the day being viewed, at the current time.
     const now = new Date();
@@ -1108,12 +1124,7 @@ export default function CaloriesPage() {
 
   return (
     <div className="px-6 py-8 pb-24 lg:pb-8 max-w-3xl">
-      <div className="mb-8">
-        <p className="text-lime text-xs font-mono uppercase tracking-[0.2em] mb-1.5">Intake · Log</p>
-        <h1 className="font-display font-black text-4xl uppercase tracking-tight leading-[0.95] text-text-primary">Calorie Tracker</h1>
-        <p className="text-text-secondary mt-2">Log meals manually or let AI identify your food.</p>
-      </div>
-
+      <h1 className="mb-4">Food log</h1>
       {/* Date navigation */}
       <div className="flex items-center justify-between gap-4 mb-5">
         <button onClick={goToPrevDay} aria-label="Previous day" className="w-9 h-9 rounded-xl bg-card border border-border flex items-center justify-center text-text-muted hover:text-text-primary hover:border-border-bright transition-all text-sm">‹</button>
@@ -1162,9 +1173,9 @@ export default function CaloriesPage() {
         </div>
       </div>
 
-      <div className="flex bg-surface border border-border rounded-xl p-1 mb-6 gap-0.5 overflow-x-auto">
+      <div className="log-tabs">
         {visibleTabs.map((t) => (
-          <button key={t.id} onClick={() => setActiveTab(t.id)}
+          <button key={t.id} aria-pressed={activeTab===t.id} onClick={() => setActiveTab(t.id)}
             className={`flex-1 whitespace-nowrap py-2.5 px-2 rounded-lg text-xs sm:text-sm font-medium transition-all ${activeTab === t.id ? "bg-lime text-canvas font-semibold" : "text-text-secondary hover:text-text-primary"}`}>
             {t.label}
           </button>
@@ -1194,24 +1205,10 @@ export default function CaloriesPage() {
       {activeTab === "log" && (
         <div>
           {logs.length === 0 ? (
-            <div className="bg-card border border-border rounded-2xl text-center py-14 px-5">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-lime/10 border border-lime/20 flex items-center justify-center text-lime animate-pulse-slow"><Icon name="meal" className="w-7 h-7" /></div>
-              <p className="font-display font-bold text-text-primary text-lg">{isToday ? "Nothing logged yet today." : `No meals on ${formatDate(selectedDate)}.`}</p>
-              <p className="text-text-muted text-sm mt-1 mb-5">Pick how you want to log — it takes seconds.</p>
-              <div className="grid grid-cols-3 gap-2 max-w-xs mx-auto">
-                {([
-                  { tab: "search", icon: "search", label: "Search", tint: "#2f9e44" },
-                  { tab: "camera", icon: "camera", label: "Photo", tint: "#32ADE6" },
-                  { tab: "describe", icon: "edit", label: "Describe", tint: "#FF9F0A" },
-                ] as { tab: Tab; icon: IconName; label: string; tint: string }[]).map((m) => (
-                  <button key={m.tab} onClick={() => setActiveTab(m.tab)} aria-label={`Log a meal via ${m.label}`}
-                    className="flex flex-col items-center gap-1.5 py-3 bg-surface border border-border rounded-xl hover:border-border-bright hover:-translate-y-0.5 transition-all">
-                    <span className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: `${m.tint}1a`, color: m.tint }}><Icon name={m.icon} className="w-[18px] h-[18px]" /></span>
-                    <span className="text-text-secondary text-xs font-medium">{m.label}</span>
-                  </button>
-                ))}
-              </div>
-              <button onClick={copyPreviousDay} disabled={saving} className="text-text-muted text-xs hover:text-text-secondary transition-colors disabled:opacity-50 mt-4 inline-block">↧ Copy yesterday&apos;s meals</button>
+            <div className="bg-[#f6edd8] rounded-2xl text-center py-7 px-5">
+              <p className="font-serif font-medium tracking-tight text-text-primary text-2xl">{isToday ? "What’s on your plate?" : `No meals on ${formatDate(selectedDate)}.`}</p>
+              <p className="text-text-secondary text-sm mt-1">Choose a method above to add your first meal.</p>
+              <button onClick={copyPreviousDay} disabled={saving} className="text-lime font-semibold text-sm hover:underline disabled:opacity-50 mt-4 inline-block">Copy {isToday ? "yesterday’s" : "the previous day’s"} meals</button>
             </div>
           ) : (
             <div className="space-y-4">
@@ -1248,7 +1245,7 @@ export default function CaloriesPage() {
                         className={`relative flex items-center gap-4 p-4 group transition-all cursor-pointer hover:bg-surface/50 ${i < entries.length - 1 ? "border-b border-border" : ""} ${savedId === entry.id ? "bg-lime/5" : ""}`}
                         style={savedId === entry.id ? { boxShadow: "inset 0 0 0 1px rgba(47,158,68,0.3)" } : undefined}>
                         <div className="absolute left-0 top-3 bottom-3 w-0.5 rounded-full"
-                          style={{ background: entry.protein_g >= entry.carbs_g && entry.protein_g >= entry.fat_g ? "#2f9e44" : entry.carbs_g >= entry.fat_g ? "#FF9F0A" : "#32ADE6" }} />
+                          style={{ background: entry.protein_g >= entry.carbs_g && entry.protein_g >= entry.fat_g ? "#205c46" : entry.carbs_g >= entry.fat_g ? "#ad4e28" : "#246480" }} />
                         <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs flex-shrink-0 ml-2 ${savedId === entry.id ? "bg-lime text-canvas border border-lime" : entry.source === "ai_photo" || entry.source === "ai_describe" || entry.source === "ai_brand" ? "bg-lime/10 text-lime border border-lime/20" : "bg-surface text-text-muted border border-border"}`}>
                           {savedId === entry.id ? "✓" : entry.source.startsWith("ai") ? "AI" : "M"}
                         </div>

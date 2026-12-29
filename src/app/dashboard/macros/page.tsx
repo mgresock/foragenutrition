@@ -114,14 +114,13 @@ export default function MacroCalculatorPage() {
 
   return (
     <div className="px-5 sm:px-8 py-8 pb-24 lg:pb-8 max-w-5xl">
-      <p className="text-lime text-xs font-mono uppercase tracking-[0.2em] mb-1.5">Reference · Recalibrate</p>
       <h1 className="font-display font-black text-4xl sm:text-5xl uppercase tracking-tight leading-[0.95] text-text-primary">Macro Calculator</h1>
       <p className="text-text-secondary mt-2 mb-8">Mifflin-St Jeor TDEE with activity multipliers and a protein-first split.</p>
 
       <div className="grid lg:grid-cols-2 gap-5 items-start">
         {/* Inputs */}
         <div className="bg-card border border-border rounded-2xl p-6 space-y-5">
-          <p className="text-xs text-text-muted uppercase tracking-wider">Inputs · Profile</p>
+          <p className="text-xs text-text-muted uppercase tracking-wider">Your profile</p>
 
           <div>
             <label className="block text-xs text-text-secondary mb-2 uppercase tracking-wider">Sex</label>

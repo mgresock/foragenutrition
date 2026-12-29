@@ -45,7 +45,7 @@ export function Sidebar({initialProfile:profile}:{initialProfile?:Profile}) {
   return <>
     <aside className="rail hidden lg:flex">
       <Link href="/dashboard" className="pl-3"><ForageLogo size={32}/></Link>
-      <Link className="add-food" href="/dashboard/calories"><Plus size={19}/>Log a meal</Link>
+      <Link className="add-food" href="/dashboard/calories?method=search"><Plus size={19}/>Log a meal</Link>
       {menu}
       <Link href="/dashboard/settings/profile" className="person"><UserAvatar src={profile?.avatar_url} size={34}/><span className="truncate">{profile?.display_name||"Profile"}</span><ChevronRight size={16}/></Link>
     </aside>

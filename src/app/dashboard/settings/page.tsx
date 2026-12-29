@@ -7,12 +7,12 @@ import { createClient } from "@/lib/supabase/client";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
 const SETTINGS: { label: string; desc: string; href: string; badge?: string; icon: IconName; tint: string }[] = [
-  { label: "Plan & Billing", desc: "Compare plans and manage subscriptions", href: "/dashboard/settings/billing", icon: "billing", tint: "#FF9F0A" },
-  { label: "Profile & Body Stats", desc: "Age, height, weight, biological sex", href: "/dashboard/settings/profile", icon: "user", tint: "#c1f56c" },
-  { label: "Nutrition Goals", desc: "Goals and meals per week", href: "/dashboard/settings/goals", icon: "target", tint: "#32ADE6" },
-  { label: "Grocery Preferences", desc: "Budget and ZIP code", href: "/dashboard/settings/grocery", icon: "cart", tint: "#a78bfa" },
-  { label: "Supplements", desc: "Your daily supplement stack", href: "/dashboard/settings/supplements", icon: "pill", tint: "#c1f56c" },
-  { label: "Data & Privacy", desc: "Reminders, account export and deletion", href: "/dashboard/settings/account", icon: "lock", tint: "#a3cfef" },
+  { label: "Plan & Billing", desc: "Compare plans and manage subscriptions", href: "/dashboard/settings/billing", icon: "billing", tint: "#ad4e28" },
+  { label: "Profile & Body Stats", desc: "Age, height, weight, biological sex", href: "/dashboard/settings/profile", icon: "user", tint: "#205c46" },
+  { label: "Nutrition Goals", desc: "Goals and meals per week", href: "/dashboard/settings/goals", icon: "target", tint: "#246480" },
+  { label: "Grocery Preferences", desc: "Budget and ZIP code", href: "/dashboard/settings/grocery", icon: "cart", tint: "#735184" },
+  { label: "Supplements", desc: "Your daily supplement stack", href: "/dashboard/settings/supplements", icon: "pill", tint: "#205c46" },
+  { label: "Data & Privacy", desc: "Reminders, account export and deletion", href: "/dashboard/settings/account", icon: "lock", tint: "#37657c" },
 ];
 
 export default function SettingsPage() {

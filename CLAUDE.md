@@ -24,45 +24,24 @@ When this conversation is compacted, **always update this CLAUDE.md file first**
 - **Upstash Redis** — site-wide rate limiting via `@upstash/ratelimit` in `src/middleware.ts`. `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` env vars.
 - **Whoop Developer API** — OAuth2, recovery/sleep/workout data endpoints
 - **Stripe** — subscription billing (`stripe` npm package); webhooks update `profiles.subscription_tier`
-- **Tailwind CSS** — custom dark design system (see below)
+- **Tailwind CSS** with shared colors and type in `tailwind.config.ts` and `src/app/globals.css`.
 
-## Design System — "Editorial Ledger" (dark broadsheet + acid lime)
-Aesthetic: Bloomberg terminal × Kinfolk magazine × a powerlifter's training log. Sharp corners everywhere, hairline borders (no soft shadows/elevation, no glassmorphism except the mobile sticky header), Archivo Black numerals + uppercase micro-labels, tabular alignment.
-```
-Background (canvas):  #0c0c0c   (black)
-Surface:              #151515
-Card:                 #1b1b1b
-Border (hairline):    #2b2b2b
-Border-bright:        #3a3a3a
-Green (accent):       #2f9e44   (solid dark green — CTAs, rings, highlights, success)  · dim #1f6e2e · glow #39b350
-Amber (carbs/warn):   #FF9F0A
-Cyan (fats/info):     #32ADE6
-Text Primary (ink):   #f2f4e8   (warm off-white)
-Text Secondary:       #969c84
-Text Muted:           #565c46
-```
-Tailwind config keys: `canvas`, `surface`, `card`, `border`, `border-bright`, `lime` (note: the `lime` key now holds the dark green), `amber`, `cyan`, `text-primary`, `text-secondary`, `text-muted`.
-- **`borderRadius` is lightly rounded** in `tailwind.config.ts` (`sm:3px DEFAULT:4px md:5px lg:6px xl:8px 2xl:10px 3xl:12px`); `full:9999px` so avatars/dots/spinners/FAB stay circular. (Earlier it was flattened to `0`; user asked for a slight radius.) Circular SVG progress rings are stroke-based, unaffected.
-- **`shadow-card`/`shadow-card-hover` are `none`** (flat broadsheet); only `shadow-lime-glow`/`lime-sm` remain, for primary CTAs.
-- Hardcoded data-viz colors (ring/chart strokes) use the literal dark green `#2f9e44`. Old greens `#34C759`/`#30D158`/`#248A3D`/`#62e23f` and grays `#2C2C2E`/`#1C1C1E`/`#3A3A3C` (and the interim paper grays `#0a0d08`/`#10140d`/`#161a10`/`#282c20`/`#3c4230`) were swept out of `src/`.
+## Design system
+Use ivory for the page, warm white for cards, evergreen for primary actions, and terracotta for emphasis. Keep text labels in sentence case. Use the legacy `lime` token for dark green with light `text-canvas` on filled buttons. Use `amber-app` for carbs and `cyan-app` for fats. The homepage photo and ingredient controls share the same coordinate system in `src/app/home.css`. The signed-in overview uses `src/app/dashboard/today.css`.
 
 ## Iconography (no emojis)
 - **`src/components/ui/Icon.tsx`** — a clean SVG line-icon set (`<Icon name="meal|search|camera|cart|pill|flame|droplet|dumbbell|...">`). Use this instead of emojis in UI chrome — emojis read as "vibecoded". Icons are decorative (`aria-hidden`) by default since they pair with text labels; pass `title` to give a standalone icon an accessible name. Colored "tile" pattern: wrap in a `w-10 h-10 rounded-xl` span with `style={{ background: `${tint}1f`, border, color: tint }}`.
 - Emojis were swept out of all visible chrome (dashboard, calories, settings, grocery, insights, social, suggestions, receipts, onboarding, billing, supplements, GoalsForm). `✓ ✕ → ↺` text glyphs are fine to keep. The `FUN_FACTS` array in `dashboard/page.tsx` still has an `emoji` field but it is **not rendered** (DailyFact uses an `info` Icon).
 
 ## Accessibility (WCAG / ADA)
-- **Contrast**: `text-muted` is `#868c72` (≥4.9:1 on canvas/surface/card — AA). Do NOT revert to `#565c46` (failed at ~2.5:1). All token text colors now pass AA; `lime`/`amber`/`cyan` pass as text on dark. Verify new color pairs with the contrast snippet (relative-luminance ratio ≥ 4.5 for body text).
+- **Contrast** — use full-strength muted text on light backgrounds and check controls in hover and focus states.
 - **Reduced motion**: `globals.css` has a `@media (prefers-reduced-motion: reduce)` block that neutralizes animations/transitions (the `animate-pulse-slow` empty-state icons, etc.).
 - **Skip link**: `.skip-link` in `globals.css`; rendered in `dashboard/layout.tsx` (`<a href="#main-content">`) with `<main id="main-content" tabIndex={-1}>`.
 - **Icon-only buttons** carry `aria-label`s (e.g. the empty-state quick-log tiles: `aria-label="Log a meal via …"`). Keep this up when adding icon-only controls.
 - **E2E selectors**: calorie tab labels are now plain text ("Search", "Build", "Photo", …) — the food-search test targets `getByRole("button", { name: "Search", exact: true })`.
 
 ## Fonts
-- **Archivo Black** — `font-display` (headlines, big numerals, section labels — heavy, uppercase feel)
-- **Hind** — `font-body` (default body text)
-- **DM Mono** — `font-mono` (micro-labels, tabular numbers, codes)
-
-Loaded via Google Fonts `<link>` in `src/app/layout.tsx` **and** an `@import` in `globals.css` (belt-and-suspenders). `--font-display`/`--font-body`/`--font-mono` CSS vars in `globals.css` mirror the Tailwind `fontFamily` keys.
+Use locally bundled Newsreader for page titles and DM Sans for controls, body copy, and numbers. The legacy `font-display` and `font-mono` utilities use DM Sans. Use tabular figures for changing totals. Fontsource imports are in `src/app/layout.tsx`.
 
 ## Supabase Schema (key tables)
 
@@ -378,6 +357,10 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2026-12-28 — Typography, color and the daily food log
+
+Reworked the homepage around a food photograph with interactive ingredients and added a grocery illustration. Updated navigation, headings and data colors across the app. Combined mobile and desktop dashboard sections, moved meal actions above weekly trends, and removed randomized trivia. Day links and logging shortcuts use the food log's date and method query parameters. Only the latest log request can populate the selected day. Water totals now update after a successful save.
 
 ### 2026-12-28 — Forage redesign and release fixes
 

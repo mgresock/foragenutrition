@@ -30,7 +30,7 @@ interface RestaurantResult {
   menu_note?: string;
 }
 
-const MACRO_COLORS = { protein: "#2f9e44", carbs: "#FF9F0A", fat: "#32ADE6" };
+const MACRO_COLORS = { protein: "#205c46", carbs: "#ad4e28", fat: "#246480" };
 
 const POPULAR = [
   "Chipotle", "McDonald's", "Subway", "Chick-fil-A", "Panera Bread",
@@ -317,16 +317,14 @@ export default function RestaurantsPage() {
     <div className="px-6 py-8 pb-24 lg:pb-8 max-w-2xl space-y-8">
       {/* Header */}
       <div>
-        <p className="text-text-muted text-xs font-mono uppercase tracking-wider mb-1">AI-powered</p>
-        <h1 className="font-display font-black text-3xl text-text-primary">Eat Out Smarter</h1>
-        <p className="text-text-secondary mt-1 text-sm">Find healthy picks at any restaurant — from Chipotle to the local spot down the street.</p>
+        <h1 className="font-display font-black text-3xl text-text-primary">Restaurants</h1>
+        <p className="text-text-secondary mt-1 text-sm">Find a place nearby or look up a menu that fits your budget.</p>
       </div>
 
       {/* ── Discover Nearby ── */}
       <section>
         <div className="flex items-center gap-2 mb-4">
-          <h2 className="font-display font-bold text-text-primary text-lg">Discover Nearby</h2>
-          <span className="px-1.5 py-0.5 bg-lime/10 border border-lime/30 rounded text-lime text-[10px] font-mono">MAP</span>
+          <h2 className="font-display font-bold text-text-primary text-lg">Nearby places</h2>
         </div>
 
         <div className="bg-card border border-border rounded-2xl p-5 space-y-4">
@@ -429,8 +427,7 @@ export default function RestaurantsPage() {
       {/* ── Menu Lookup ── */}
       <section ref={lookupRef}>
         <div className="flex items-center gap-2 mb-4">
-          <h2 className="font-display font-bold text-text-primary text-lg">Get Healthy Picks</h2>
-          <span className="px-1.5 py-0.5 bg-lime/10 border border-lime/30 rounded text-lime text-[10px] font-mono">AI</span>
+          <h2 className="font-display font-bold text-text-primary text-lg">Menu suggestions</h2>
         </div>
 
         <div className="bg-card border border-border rounded-2xl p-5 space-y-4">

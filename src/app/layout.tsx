@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/archivo/standard.css";
-import "@fontsource-variable/manrope";
-import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource-variable/newsreader/standard.css";
+import "@fontsource-variable/newsreader/standard-italic.css";
+import "@fontsource-variable/dm-sans/standard.css";
 import "./globals.css";
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#101510",
+  themeColor: "#faf8f2",
   viewportFit: "cover",
 };
 
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
   other: {
     "mobile-web-app-capable": "yes",
-    "msapplication-TileColor": "#101510",
+    "msapplication-TileColor": "#faf8f2",
     "msapplication-tap-highlight": "no",
   },
 };

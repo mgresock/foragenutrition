@@ -15,7 +15,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ siz
         style={{
           width: size,
           height: size,
-          background: "#101510",
+          background: "#174e3a",
           borderRadius: radius,
           display: "flex",
           alignItems: "center",
@@ -25,7 +25,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ siz
         <svg
           width={size * 0.58}
           height={size * 0.58}
-          viewBox="0 0 36 36" fill="#c1f56c">
+          viewBox="0 0 36 36" fill="#fff7dc">
           <path d="M3 17C3 7 9 2 19 2h15c-1 9-7 15-17 15H3Z"/>
           <path d="M3 34V20h23c-2 6-7 9-13 9H9l-2 5Z"/>
         </svg>
