@@ -17,7 +17,7 @@ When this conversation is compacted, **always update this CLAUDE.md file first**
 ## Tech Stack
 - **Next.js 15.5** (keep patched; `package.json` overrides Next's nested `postcss`) — App Router, TypeScript, `"use client"` where needed
 - **Supabase** — PostgreSQL, Row Level Security (RLS), Auth (Google OAuth + email/password), Storage (avatars, food-photos)
-- **Anthropic Claude API** — `claude-haiku-5-5` for text features (set once, in `src/lib/ai.ts`); `claude-opus-4-8` for vision (image food analysis, receipt scan)
+- **Anthropic Claude API** — `claude-haiku-5-5` for text features ; `claude-sonnet-5-6` for vision (image food analysis, receipt scan). Both set in `src/lib/ai.ts`
 - **OpenStreetMap Overpass API** — free, no-key local store + restaurant discovery by lat/lng radius (5 mirror endpoints tried in parallel via `Promise.any()`)
 - **Nominatim geocoding** — free ZIP → lat/lng (requires User-Agent header)
 - **Resend** — transactional email (password reset). `RESEND_API_KEY` env var.
@@ -128,7 +128,7 @@ Key policies:
 ```
 POST /api/analyze-food          Food analysis → macros + vitamins (Haiku)
 POST /api/grocery-ai            Claude grocery list + chat (Haiku)
-POST /api/scan-receipt          Receipt vision parse (Opus 4.8) — Pro only; JPEG/PNG/WebP/GIF, 10 MB max
+POST /api/scan-receipt          Receipt vision parse (Sonnet 5.6) — Pro only; JPEG/PNG/WebP/GIF, 10 MB max
 POST /api/send-welcome          Welcome email via Resend
 GET  /api/food-search           Open Food Facts lookup — ?q=<text> search OR ?barcode=<digits> scan; auth-gated, normalized to macro shape
 GET  /api/nearby-stores         Overpass API store finder — parallel Promise.any() across 5 mirrors
@@ -177,9 +177,9 @@ Each settings page splits into two files:
   - Thinking counts toward `max_tokens` and is controlled with `effort()`. Forced tool calls skip thinking. For structured output always force a tool: free-form JSON at medium effort ran out of tokens
   - `temperature`/`top_p`/`top_k`, `budget_tokens` and assistant prefill return a 400
   - Bump the `food:*` / `recipe:*` cache key versions when changing the model, or old answers are served for 30 days
-- **Vision features** (analyze-food image mode, scan-receipt): `claude-opus-4-8` — latest Opus, strongest image understanding
+- **Vision features** (analyze-food image mode, scan-receipt): `claude-sonnet-5-6`, set as `VISION_MODEL`. $2 / $10 per million tokens, vs $5 / $25 for Opus 4.8. It always thinks and **rejects forced `tool_choice`** (400): use `auto`, check for the call, retry once
 - **Do NOT use `temperature: 0`** — can cause API errors; use `tool_use` for consistency instead
-- **Always use tool_use** (`tool_choice: { type: "any" }` or `{ type: "tool", name: "..." }`) for structured data
+- **Always use tool_use** for structured data: forced (`{ type: "tool", name: "..." }`) on `FAST_MODEL`, `auto` on `VISION_MODEL`
 - Food analysis returns: `{ name, calories, protein, carbs, fat, fiber, sugar, saturated_fat, sodium, protein_quality, carb_type, confidence, notes, vitamin_c_mg, vitamin_d_mcg, vitamin_b12_mcg, calcium_mg, iron_mg, potassium_mg, magnesium_mg }`
 
 ## Security Architecture
@@ -276,7 +276,7 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - **Meal builder extras**: reorder parts (▲▼ `moveComponent`), **Save as reusable template** → `meal_templates` table; templates load back into the builder. `/api/analyze-food` now itemizes (per-component) and grounds totals as the item sum; the breakdown rides in `nutrition_meta.components`.
 
 ## AI Estimator Accuracy
-- `analyze-food` (photo Opus 4.8, describe/brand Haiku) requires an `items[]` breakdown (name, portion, macros) and the route recomputes totals as the SUM of items (`groundFromItems`) — far more accurate than a holistic guess. Photo prompt uses visual scale cues; cache keys are `food:desc:v3` / `food:brand:v3`. Do NOT use `temperature: 0`.
+- `analyze-food` (photo Sonnet 5.6, describe/brand Haiku) requires an `items[]` breakdown (name, portion, macros) and the route recomputes totals as the SUM of items (`groundFromItems`) — far more accurate than a holistic guess. Photo prompt uses visual scale cues; cache keys are `food:desc:v3` / `food:brand:v3`. Do NOT use `temperature: 0`.
 
 ## Dashboard Features
 - **DailyFact**: `useState(FUN_FACTS[0])` + `useEffect` randomize — do NOT use `Math.random()` in useState initializer (causes SSR hydration mismatch)
@@ -361,6 +361,12 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2026-12-29 — Photo AI moved to Sonnet 5.6
+
+- `analyze-food` (photo mode) and `scan-receipt` moved from Opus 4.8 to `claude-sonnet-5-6` (60% lower token price). Accuracy on real meal photos has NOT been compared; if estimates look worse, change `VISION_MODEL` in `src/lib/ai.ts`.
+- Low effort and `max_tokens` 12000 leave room for thinking. Meal photos use `tool_choice: auto` with one retry, because this model rejects forced tool calls.
+- `analyze-food` rejects a tool call that was cut off, so a partial meal is never returned.
 
 ### 2026-12-29 — Daily suggestions fix after the Haiku 5.5 move
 
