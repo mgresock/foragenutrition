@@ -174,7 +174,7 @@ Each settings page splits into two files:
 ## AI Configuration
 - **Text / structured features** (analyze-food describe+brand, grocery, restaurant, insights, daily-suggestions): `claude-haiku-5-5`, set as `FAST_MODEL` in `src/lib/ai.ts`. $0.10 / $0.50 per million input/output tokens (prompts up to 100K), vs $1 / $5 for Haiku 4.5
   - It can start a reply with a thinking block: read text with `replyText()`, never `content[0]`
-  - Thinking counts toward `max_tokens` and is controlled with `effort()`. Forced tool calls skip thinking
+  - Thinking counts toward `max_tokens` and is controlled with `effort()`. Forced tool calls skip thinking. For structured output always force a tool: free-form JSON at medium effort ran out of tokens
   - `temperature`/`top_p`/`top_k`, `budget_tokens` and assistant prefill return a 400
   - Bump the `food:*` / `recipe:*` cache key versions when changing the model, or old answers are served for 30 days
 - **Vision features** (analyze-food image mode, scan-receipt): `claude-opus-4-8` — latest Opus, strongest image understanding
@@ -361,6 +361,11 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2026-12-29 — Daily suggestions fix after the Haiku 5.5 move
+
+- `daily-suggestions`: on live, free-form JSON at medium effort took 20s+ and failed 2 of 4 calls (consistent with thinking using up `max_tokens`). It now uses a forced tool call whose schema comes from `suggestionSchema`, which skips thinking.
+- `nutrition-insights`: low effort and `max_tokens` 6000, to avoid the same failure with more logs.
 
 ### 2026-12-29 — Text AI moved to Haiku 5.5
 

@@ -2,11 +2,18 @@ import {day,shiftDay} from "@/lib/day";
 import {suggestionSchema} from "@/lib/validation";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { FAST_MODEL, effort, replyText } from "@/lib/ai";
+import { z } from "zod";
+import { FAST_MODEL } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+const TOOL: Anthropic.Tool = {
+  name: "suggest_day",
+  description: "Return today's nutrition tips and meal suggestions.",
+  input_schema: z.toJSONSchema(suggestionSchema) as Anthropic.Tool["input_schema"],
+};
 
 export async function POST(req: NextRequest) {
   try {
@@ -75,7 +82,7 @@ Today is ${today}. User context:
 - Average daily protein from logs: ${avgProtein ? `${avgProtein}g` : "not tracked yet"}
 - Recent meals: ${safeLogs.slice(0, 10).map((l) => l.name).join(", ") || "none yet"}${extraContext ? `\n- Additional context from user: "${String(extraContext).slice(0, 500)}"` : ""}
 
-Return ONLY valid JSON with this exact shape:
+Call suggest_day with this exact shape:
 {
   "date_label": "Today, [Day] [Month] [Date]",
   "tips": [
@@ -115,16 +122,17 @@ Rules for meals (4 total):
 
     const response = await client.messages.create({
       model: FAST_MODEL,
-      max_tokens: 6000,
-      ...effort("medium"),
-      system: "You are a nutrition coach. Reply with valid JSON only. No markdown, no code blocks.",
+      max_tokens: 4000,
+      system: "You are a nutrition coach. Always call suggest_day.",
+      tools: [TOOL],
+      // Forced: free-form replies thought for 20s+ and often ran out of tokens
+      tool_choice: { type: "tool", name: "suggest_day" },
       messages: [{ role: "user", content: prompt }],
     });
 
-    const text = replyText(response);
-    const match = text.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error("No JSON");
-    return NextResponse.json(suggestionSchema.parse(JSON.parse(match[0])));
+    const block = response.content.find((b) => b.type === "tool_use");
+    if (!block || block.type !== "tool_use") throw new Error(`No suggestions (${response.stop_reason})`);
+    return NextResponse.json(suggestionSchema.parse(block.input));
   } catch (err) {
     console.error("Daily suggestions error:", err);
     return NextResponse.json({ error: "Failed to generate suggestions" }, { status: 500 });
