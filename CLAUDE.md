@@ -362,6 +362,14 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
 
+### 2026-12-29 — Photo notes and editable portions
+
+- Photo tab: picking a photo no longer analyzes it straight away. The user can add an optional note ("6 oz chicken, ate half"), then presses Analyze photo. "Analyze again" uses another AI request.
+- `analyze-food` photo mode takes a `note` form field (300 characters max) and treats it as facts about the food. Items now also return `grams`, saved in `nutrition_meta.components[].grams`.
+- New `PhotoPortions.tsx` + `src/lib/portions.ts`: change a food's grams or remove it before saving, with no AI call. Always scales from the original estimate. Micronutrients only exist for the whole meal, so they're approximated: saturated fat follows fat, fiber and sugar follow carbs, the rest follow weight.
+- Fixed: a failed photo analysis showed no error and no way to retry. A picked photo is no longer uploaded with a Describe or Brand entry.
+- Tests: `e2e/photo-portions.spec.ts` (gated, AI stubbed) and a unit test in `e2e/release.spec.ts`.
+
 ### 2026-12-29 — Photo AI moved to Sonnet 5.6
 
 - `analyze-food` (photo mode) and `scan-receipt` moved from Opus 4.8 to `claude-sonnet-5-6` (60% lower token price). Accuracy on real meal photos has NOT been compared; if estimates look worse, change `VISION_MODEL` in `src/lib/ai.ts`.
