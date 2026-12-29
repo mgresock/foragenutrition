@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {day,shiftDay} from "../src/lib/day";
 import {normalizeGoals,goalFromGoals,toggleGoal,withGoal,computeTargets} from "../src/lib/nutrition";
+import {adjustPortions} from "../src/lib/portions";
 import {receiptSchema,suggestionSchema,grocerySchema} from "../src/lib/validation";
 
 test("primary goal survives additional preferences and deliberate changes",()=>{
@@ -28,6 +29,23 @@ test("reject partial generated records before display or save",()=>{
   expect(receiptSchema.safeParse({}).success).toBe(false);
   expect(grocerySchema.safeParse({items:[],meal_plan:[]}).success).toBe(false);
   expect(receiptSchema.safeParse({store:"Sample",total:5,items:[{name:"Rice",price:5,healthy:null,category:"Carbs"}]}).success).toBe(true);
+});
+
+test("photo portions rescale from the original estimate",()=>{
+  const meal={name:"Bowl",calories:500,protein_g:50,carbs_g:45,fat_g:14,nutrition_meta:{fiber_g:4,saturated_fat_g:3,sodium_mg:600,components:[
+    {name:"Chicken",amount:"6 oz (~170g)",grams:170,calories:280,protein_g:46,carbs_g:0,fat_g:0},
+    {name:"Rice",amount:"1 cup",grams:160,calories:96,protein_g:4,carbs_g:45,fat_g:0},
+    {name:"Oil",amount:"1 tbsp",grams:14,calories:124,protein_g:0,carbs_g:0,fat_g:14},
+  ]}};
+  expect(adjustPortions(meal,[undefined,"160"])).toBe(meal);
+  const more=adjustPortions(meal,["340"]);
+  expect(more).toMatchObject({calories:780,protein_g:96,carbs_g:45,fat_g:14});
+  expect(more.nutrition_meta.components[0]).toMatchObject({amount:"340g",calories:560,protein_g:92});
+  const noOil=adjustPortions(meal,[undefined,undefined,"0"]);
+  expect(noOil).toMatchObject({calories:376,fat_g:0,nutrition_meta:{saturated_fat_g:0,fiber_g:4}});
+  expect(noOil.nutrition_meta.components).toHaveLength(2);
+  expect(adjustPortions(meal,["","-5","0"])).toMatchObject({calories:0,protein_g:0});
+  expect(meal.calories).toBe(500);
 });
 
 test("interactive meal, shopping and food log demos work on a phone",async({page})=>{
