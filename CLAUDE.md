@@ -362,6 +362,13 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
 
+### 2026-12-29 — Photo AI learns from corrections
+
+- Editing a portion now saves the AI's guess too: `nutrition_meta.components[].ai_grams` for changed weights, `nutrition_meta.removed_parts` for removed foods. No migration.
+- `analyze-food` photo mode reads the user's last 50 photo meals and puts up to 15 corrections in the prompt (`src/lib/corrections.ts`). Per user only: nobody's corrections affect anyone else.
+- Skipped as not being AI mistakes: edits under 10%, and meals where every food was cut by about the same share (they ate part of it).
+- No PyTorch or custom model: Claude can't be retrained that way, and there's no weighed-meal dataset to train on. The saved guess/correction pairs could become one later.
+
 ### 2026-12-29 — Photo notes and editable portions
 
 - Photo tab: picking a photo no longer analyzes it straight away. The user can add an optional note ("6 oz chicken, ate half"), then presses Analyze photo. "Analyze again" uses another AI request.

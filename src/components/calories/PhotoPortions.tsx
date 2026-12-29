@@ -14,7 +14,7 @@ export function PhotoPortions({ parts, adjusted, grams, disabled, onChange }: {
   return (
     <div className="mb-4">
       <p className="text-text-primary text-sm font-medium">Check the portions</p>
-      <p className="text-text-muted text-xs mb-3">Change a weight or remove a food and the totals update.</p>
+      <p className="text-text-muted text-xs mb-3">Change a weight or remove a food and the totals update. Forage uses your corrections to improve your next photo estimates.</p>
       <ul className="space-y-2">
         {parts.map((part, i) => {
           const now = adjusted[i];

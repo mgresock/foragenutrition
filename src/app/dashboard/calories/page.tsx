@@ -42,6 +42,7 @@ interface MealComponent {
   potassium_mg?: number;
   magnesium_mg?: number;
   grams?: number; // photo estimates only
+  ai_grams?: number; // the AI's guess, when the user corrected it
 }
 
 interface NutritionMeta {
@@ -60,6 +61,7 @@ interface NutritionMeta {
   potassium_mg?: number;
   magnesium_mg?: number;
   components?: MealComponent[];
+  removed_parts?: { name: string; grams?: number }[];
 }
 interface MealLog { id: string; name: string; calories: number; protein_g: number; carbs_g: number; fat_g: number; logged_at: string; source: string; nutrition_meta?: NutritionMeta; }
 
