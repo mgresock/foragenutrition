@@ -1,6 +1,6 @@
 import { test, expect, Page } from "@playwright/test";
 import { rankFoods } from "../src/lib/food-rank";
-import { amountUnits, parseAmount } from "../src/lib/serving";
+import { amountUnits, cleanName, cleanServing, parseAmount } from "../src/lib/serving";
 
 const foods = (...names: string[]) => names.map((n) => { const [name, brand = ""] = n.split("@"); return { name, brand }; });
 const order = (q: string, ...names: string[]) => {
@@ -17,6 +17,28 @@ test("food search puts the closest names first", () => {
   expect(order("chobani vanila", "Vanilla Ice Cream@Breyers", "Vanilla Yogurt@Chobani")).toEqual({ names: ["Vanilla Yogurt", "Vanilla Ice Cream"], close: 1 });
   expect(order("chick", "Beef", "Chicken Breast").close).toBe(1);
   expect(order("zzz", "Bread").close).toBe(0);
+});
+
+test("plain foods lead and broken entries sink", () => {
+  const macros = { protein_g: 6, carbs_g: 1, fat_g: 5, calories: 72 };
+  const r = rankFoods("eggs", [
+    { name: "Mini eggs", brand: "Cadbury", ...macros },
+    { name: "Organic Eggs", brand: "Broken", ...macros, calories: 700 },
+    { name: "Organic Eggs", brand: "Farm", ...macros },
+    { name: "Egg, white, dried", brand: "USDA", generic: true, ...macros },
+    { name: "Egg, whole, raw, fresh", brand: "USDA", generic: true, ...macros },
+  ]);
+  expect(r.results[0].name).toBe("Egg, whole, raw, fresh");
+  expect(r.results.at(-1)!.brand).toBe("Broken");
+  const drink = (name: string, calories: number) => ({ name, brand: "", calories, protein_g: 0, carbs_g: calories / 4, fat_g: 0 });
+  expect(rankFoods("banana", [drink("Banana", 0), drink("Organic Banana", 100), drink("Fresh Banana", 90), drink("Ripe Banana", 95)]).results.at(-1)!.calories).toBe(0);
+  expect(rankFoods("diet coke", [drink("Diet Coke Cherry", 0), drink("Diet Coke", 0)]).results[0].name).toBe("Diet Coke");
+});
+
+test("database labels are cleaned up", () => {
+  expect(["2 onz (56 g)", "38 grm (38 g)", "1/5 cake (136g) (136 g)", "0.667 cup | about (30 g)", "2 Slices (56g)", "", "30 g", "1 container (170.097 g)"].map(cleanServing))
+    .toEqual(["2 oz (56 g)", "38 g", "1/5 cake (136 g)", "0.667 cup (30 g)", "2 slices (56 g)", "", "30 g", "1 container (170.1 g)"]);
+  expect(["OREO MUFFINS, OREO", "WHITE RICE", "Egg, whole, raw", "KELLOGG'S"].map(cleanName)).toEqual(["Oreo Muffins", "White Rice", "Egg, whole, raw", "Kellogg's"]);
 });
 
 test("serving labels convert to pieces and weight", () => {
