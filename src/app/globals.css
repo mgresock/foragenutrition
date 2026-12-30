@@ -219,12 +219,27 @@ h1.font-display,.screen h1,.screen h1.font-display,.auth-panel h2{font:550 clamp
 .screen h3.uppercase.font-display{font-size:16px;font-weight:600;letter-spacing:-.02em}
 .log-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:5px;background:#171919;border-radius:16px;margin-bottom:24px}
 .log-tabs button{flex:1 0 auto;min-width:65px}
+.log-tabs{scroll-margin-top:calc(70px + var(--sat))}
+.add-sheet{margin:auto auto 0;width:min(100vw,460px);max-width:none;color:var(--ink);background:var(--milk);border:1px solid var(--stroke);border-radius:22px 22px 0 0}
+.add-sheet>div{padding:18px 18px calc(18px + var(--sab))}
+.add-sheet::backdrop{background:#000000a6}
+.add-sheet[open]{animation:open-sheet .22s ease-out}
+@keyframes open-sheet{from{transform:translateY(60px);opacity:.3}}
+.add-method{display:flex;align-items:center;gap:14px;width:100%;padding:12px 10px;border-radius:12px;text-align:left}
+.add-method:hover{background:var(--surface)}
+.add-method b{display:block;font-weight:600;font-size:15px}
+.add-method small{color:var(--muted);font-size:13px}
+.log-add{position:fixed;z-index:30;bottom:26px;left:calc(50% + 8rem);transform:translateX(-50%);width:60px;height:60px;align-items:center;justify-content:center;border-radius:50%;background:var(--fern);color:var(--paper);box-shadow:0 6px 24px #000000b3}
+.log-add:hover{background:#caf5b3}
+@media(min-width:1024px){.add-sheet{margin:auto;border-radius:22px}}
 @media(max-width:1023px){
   .topbar,.dock{position:fixed;inset-inline:0;display:flex;align-items:center;justify-content:space-between;z-index:35;background:#111313f5;backdrop-filter:blur(12px)}
   .topbar{top:0;padding:var(--sat) 20px 0;height:calc(56px + var(--sat));border-bottom:1px solid var(--stroke)}
   .dock{bottom:0;padding:6px 3px calc(var(--sab) + 6px);border-top:1px solid var(--stroke)}
   .dock>*{padding:6px 0;gap:4px;flex-direction:column;flex:1;font-size:11.5px;color:var(--muted)}
   .dock [aria-current]{background:#1c251c;color:var(--fern);font-weight:675}
+  .dock .dock-add{padding:0;color:var(--paper)}
+  .dock-add span{display:grid;place-items:center;width:54px;height:54px;margin-top:-22px;border-radius:50%;background:var(--fern);border:4px solid var(--paper)}
   .screen>div:first-child:not(.fixed){padding-bottom:calc(100px + var(--sab))}
 }
 @media(max-width:640px){
