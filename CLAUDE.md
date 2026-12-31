@@ -276,7 +276,7 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - **Meal builder extras**: reorder parts (▲▼ `moveComponent`), **Save as reusable template** → `meal_templates` table; templates load back into the builder. `/api/analyze-food` now itemizes (per-component) and grounds totals as the item sum; the breakdown rides in `nutrition_meta.components`.
 
 ## AI Estimator Accuracy
-- `analyze-food` (photo Sonnet 5.6, describe/brand Haiku) requires an `items[]` breakdown (name, portion, macros) and the route recomputes totals as the SUM of items (`groundFromItems`) — far more accurate than a holistic guess. Photo prompt uses visual scale cues; cache keys are `food:desc:v3` / `food:brand:v3`. Do NOT use `temperature: 0`.
+- `analyze-food` (photo Sonnet 5.6, describe/brand Haiku) requires an `items[]` breakdown (name, portion, macros) and the route recomputes totals as the SUM of items (`groundFromItems`) — far more accurate than a holistic guess. Photo prompt uses visual scale cues; cache keys are `food:desc:v4` / `food:brand:v4`. Do NOT use `temperature: 0`.
 
 ## Dashboard Features
 - **DailyFact**: `useState(FUN_FACTS[0])` + `useEffect` randomize — do NOT use `Math.random()` in useState initializer (causes SSR hydration mismatch)
@@ -361,6 +361,14 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2026-12-31 — Chipotle meals use published servings
+
+- Describe gave a double-brisket Chipotle bowl 679 kcal and 40.7 g protein; the published servings add up to 1,180 and 56. The AI was guessing small portions.
+- New `src/lib/chipotle.ts`: when a description or brand mentions Chipotle, the AI only picks the menu item and number of servings, and the server fills in the published calories, macros and sodium. Items not on the list, and chipotle used as a flavor, keep the AI estimate. Update the table when Chipotle changes its menu.
+- Describe prompt: "double" is two full servings, and restaurant chains use their published serving sizes. Other chains still rely on the AI's knowledge.
+- Describe and Brand results now list each ingredient with an editable weight, like photos (`PhotoPortions`). Cache keys are now `v4`, so old wrong answers aren't reused.
+- Keep ONE permanent test account for live checks; don't create and delete one each time. Never commit its password.
 
 ### 2026-12-31 — AI cost limits and prompt caching
 

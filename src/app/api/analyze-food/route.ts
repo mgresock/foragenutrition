@@ -1,3 +1,4 @@
+import { CHIPOTLE, CHIPOTLE_RULES, applyChipotle, mentionsChipotle } from "@/lib/chipotle";
 import { correctionNotes } from "@/lib/corrections";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
@@ -61,6 +62,15 @@ const NUTRITION_TOOL: Anthropic.Tool = {
   },
 };
 
+// The same tool, with each item tied to a Chipotle menu item
+const CHIPOTLE_TOOL = structuredClone(NUTRITION_TOOL) as Anthropic.Tool;
+{
+  const item = (CHIPOTLE_TOOL.input_schema.properties as { items: { items: { properties: Record<string, unknown>; required: string[] } } }).items.items;
+  item.properties.menu_item = { type: "string", enum: [...Object.keys(CHIPOTLE), "none"], description: "Matching Chipotle menu item, or none" };
+  item.properties.servings = { type: "number", description: "Number of standard Chipotle servings; double meat is 2" };
+  item.required.push("menu_item", "servings");
+}
+
 // Claude keeps the tool list and system prompt for 5 minutes, so requests close
 // together pay a fraction of the price for that part. The prompt cache only
 // helps repeat instructions; Redis (cacheGet) skips the request altogether.
@@ -90,6 +100,7 @@ function groundFromItems(input: Record<string, unknown>): Record<string, unknown
     fat_g: r1(Number(it.fat) || 0),
     // Weight behind the editable portions on the photo tab
     ...(Number(it.grams) > 0 ? { grams: r1(Number(it.grams)) } : {}),
+    ...(it.published === true ? { published: true } : {}),
   }));
   return {
     ...input,
@@ -123,21 +134,22 @@ export async function POST(req: NextRequest) {
 
       if (brand || product) {
         const servingNote = serving ? ` (serving size: ${serving})` : "";
-        ck = cacheKey("food:brand:v3", `${brand}|${product}|${serving}`);
+        ck = cacheKey("food:brand:v4", `${brand}|${product}|${serving}`);
         prompt = `Look up the published nutrition label for this branded food item:
 Brand: ${brand || "unknown"}
 Product: ${product || "unknown"}${servingNote}
 
 Call log_nutrition with the values from the official nutrition label for the stated serving. Put the product as a single entry in items. Use exact label values where you know them; if estimating, set confidence to "low".`;
       } else if (description) {
-        ck = cacheKey("food:desc:v3", description);
+        ck = cacheKey("food:desc:v4", description);
         prompt = `A user described their meal: "${description}"
 
 Estimate its nutrition ACCURATELY by decomposing it:
 1. Break the meal into every distinct component — each food, plus cooking oils, butter, sauces, and dressings (these add significant hidden calories).
 2. For EACH component, estimate the portion with a weight in grams (use the amounts stated; otherwise assume realistic home/restaurant portions — cooked portions are usually LARGER than label single-servings).
-3. Look up each component's macros from standard per-100g nutrition data and scale to the portion.
-4. Put every component in items. The totals must equal the sum of the items.
+3. Look up each component's macros from standard per-100g nutrition data and scale to the portion. If the meal is from a restaurant chain, use that chain's published serving sizes and nutrition instead.
+4. "Double" means two full servings of that food, so its weight, calories and macros are twice a single serving. Restaurant meat servings are usually about 4 oz (113g) cooked, so double is about 8 oz (227g).
+5. Put every component in items. The totals must equal the sum of the items.
 Set confidence based on how specific the description was.`;
       } else {
         return NextResponse.json({ error: "No input provided" }, { status: 400 });
@@ -150,18 +162,21 @@ Set confidence based on how specific the description was.`;
       const access = await checkAiAccess(user.id, user.email ?? "");
       if (!access.allowed) return NextResponse.json(access.denial, { status: 402 });
 
+      const chipotle = mentionsChipotle(`${description} ${brand} ${product}`);
+      if (chipotle) prompt += `\n\n${CHIPOTLE_RULES}`;
+
       const response = await client.messages.create({
         model: FAST_MODEL,
         max_tokens: 3072,
         system: cachedSystem("You are a precise sports-nutrition estimator. Decompose meals into components, estimate each portion's weight, and derive macros from standard nutrition data. Always call log_nutrition; the totals must equal the sum of the items."),
-        tools: [NUTRITION_TOOL],
+        tools: [chipotle ? CHIPOTLE_TOOL : NUTRITION_TOOL],
         tool_choice: { type: "any" },
         messages: [{ role: "user", content: prompt }],
       });
 
       const raw = extractToolInput(response);
       if (!raw) return NextResponse.json({ error: "Analysis failed" }, { status: 500 });
-      const input = groundFromItems(raw);
+      const input = groundFromItems(chipotle ? applyChipotle(raw) : raw);
       await cacheSet(ck, input);
       return NextResponse.json(input);
     }
