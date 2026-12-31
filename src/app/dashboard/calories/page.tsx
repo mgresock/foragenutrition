@@ -31,6 +31,7 @@ interface MealComponent {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
+  published?: boolean;
   fiber_g?: number;
   sugar_g?: number;
   saturated_fat_g?: number;
@@ -876,15 +877,24 @@ export default function CaloriesPage() {
     setAnalyzing(false);
   };
 
-  // The photo estimate with the user's portion corrections applied.
-  const photoResult = aiResult && describeSource === "ai_photo" ? adjustPortions(aiResult, partGrams) : null;
+  // The estimate with the user's portion corrections applied.
+  const adjustedResult = aiResult ? adjustPortions(aiResult, partGrams) : null;
+  const photoResult = describeSource === "ai_photo" ? adjustedResult : null;
+  const textResult = describeSource === "ai_photo" ? null : adjustedResult;
   const photoParts = aiResult?.nutrition_meta?.components ?? [];
+
+  const portionEditor = (learns: boolean) => adjustedResult && photoParts.length > 0 && (
+    <PhotoPortions parts={photoParts} grams={partGrams} disabled={saving} learns={learns}
+      adjusted={photoParts.map((part, i) => adjustPortions({ ...adjustedResult, nutrition_meta: { components: [part] } }, [partGrams[i]]).nutrition_meta.components[0] ?? null)}
+      onChange={(index, value) => setPartGrams((prev) => photoParts.map((_, i) => (i === index ? value : prev[i])))} />
+  );
 
   const handleDescribeAnalyze = async () => {
     if (!describeText.trim()) return;
     setAnalyzing(true);
     setAiResult(null);
     setAiError(null);
+    setPartGrams([]);
     setDescribeSource("ai_describe");
     try {
       const res = await fetch("/api/analyze-food", {
@@ -904,6 +914,7 @@ export default function CaloriesPage() {
     setAnalyzing(true);
     setAiResult(null);
     setAiError(null);
+    setPartGrams([]);
     setDescribeSource("ai_brand");
     try {
       const res = await fetch("/api/analyze-food", {
@@ -989,7 +1000,7 @@ export default function CaloriesPage() {
   };
 
   const addAiResult = async () => {
-    const result = photoResult ?? aiResult;
+    const result = adjustedResult;
     if (!result) return;
     setSaving(true);
     let imagePath: string | undefined;
@@ -1401,11 +1412,7 @@ export default function CaloriesPage() {
                       </div>
                     ))}
                   </div>
-                  {photoParts.length > 0 && (
-                    <PhotoPortions parts={photoParts} grams={partGrams} disabled={saving}
-                      adjusted={photoParts.map((part, i) => adjustPortions({ ...photoResult, nutrition_meta: { components: [part] } }, [partGrams[i]]).nutrition_meta.components[0] ?? null)}
-                      onChange={(index, value) => setPartGrams((prev) => photoParts.map((_, i) => (i === index ? value : prev[i])))} />
-                  )}
+                  {portionEditor(true)}
                   <button onClick={addAiResult} disabled={saving || photoResult.calories <= 0}
                     className="w-full bg-lime text-canvas font-display font-bold py-3 rounded-xl text-sm uppercase tracking-wider hover:bg-lime-glow transition-all disabled:opacity-50">
                     {saving ? "Saving..." : "Add to Log"}
@@ -1450,19 +1457,19 @@ export default function CaloriesPage() {
             <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-4 text-red-400 text-sm">{aiError}</div>
           )}
 
-          {aiResult && describeSource !== "ai_photo" && !analyzing && (
+          {textResult && !analyzing && (
             <div className="bg-lime/5 border border-lime/30 rounded-2xl p-5 animate-fade-in">
               <div className="flex items-center gap-2 mb-4">
                 <div className="px-2 py-0.5 bg-lime/10 border border-lime/30 rounded text-lime text-xs font-mono">AI ESTIMATE</div>
                 <span className="text-text-muted text-xs">based on your description</span>
               </div>
-              <h3 className="font-display font-bold text-text-primary text-lg mb-3">{aiResult.name}</h3>
+              <h3 className="font-display font-bold text-text-primary text-lg mb-3">{textResult.name}</h3>
               <div className="grid grid-cols-4 gap-3 mb-4">
                 {[
-                  { label: "Calories", value: aiResult.calories, unit: "kcal" },
-                  { label: "Protein", value: aiResult.protein_g, unit: "g" },
-                  { label: "Carbs", value: aiResult.carbs_g, unit: "g" },
-                  { label: "Fat", value: aiResult.fat_g, unit: "g" },
+                  { label: "Calories", value: textResult.calories, unit: "kcal" },
+                  { label: "Protein", value: textResult.protein_g, unit: "g" },
+                  { label: "Carbs", value: textResult.carbs_g, unit: "g" },
+                  { label: "Fat", value: textResult.fat_g, unit: "g" },
                 ].map((s) => (
                   <div key={s.label} className="text-center bg-surface border border-border rounded-xl p-2">
                     <p className="num font-bold text-text-primary text-lg">{s.value}</p>
@@ -1471,8 +1478,9 @@ export default function CaloriesPage() {
                   </div>
                 ))}
               </div>
+              {portionEditor(false)}
               <div className="flex gap-3">
-                <button onClick={addAiResult} disabled={saving}
+                <button onClick={addAiResult} disabled={saving || textResult.calories <= 0}
                   className="flex-1 bg-lime text-canvas font-display font-bold py-3 rounded-xl text-sm uppercase tracking-wider hover:bg-lime-glow transition-all disabled:opacity-50">
                   {saving ? "Saving..." : "Add to Log"}
                 </button>
@@ -1540,19 +1548,19 @@ export default function CaloriesPage() {
             </button>
           </div>
 
-          {aiResult && describeSource !== "ai_photo" && !analyzing && (
+          {textResult && !analyzing && (
             <div className="bg-lime/5 border border-lime/30 rounded-2xl p-5 animate-fade-in">
               <div className="flex items-center gap-2 mb-4">
                 <div className="px-2 py-0.5 bg-lime/10 border border-lime/30 rounded text-lime text-xs font-mono">BRAND DATA</div>
                 <span className="text-text-muted text-xs">via Forage AI</span>
               </div>
-              <h3 className="font-display font-bold text-text-primary text-lg mb-3">{aiResult.name}</h3>
+              <h3 className="font-display font-bold text-text-primary text-lg mb-3">{textResult.name}</h3>
               <div className="grid grid-cols-4 gap-3 mb-4">
                 {[
-                  { label: "Calories", value: aiResult.calories, unit: "kcal" },
-                  { label: "Protein", value: aiResult.protein_g, unit: "g" },
-                  { label: "Carbs", value: aiResult.carbs_g, unit: "g" },
-                  { label: "Fat", value: aiResult.fat_g, unit: "g" },
+                  { label: "Calories", value: textResult.calories, unit: "kcal" },
+                  { label: "Protein", value: textResult.protein_g, unit: "g" },
+                  { label: "Carbs", value: textResult.carbs_g, unit: "g" },
+                  { label: "Fat", value: textResult.fat_g, unit: "g" },
                 ].map((s) => (
                   <div key={s.label} className="text-center bg-surface border border-border rounded-xl p-2">
                     <p className="num font-bold text-text-primary text-lg">{s.value}</p>
@@ -1561,8 +1569,9 @@ export default function CaloriesPage() {
                   </div>
                 ))}
               </div>
+              {portionEditor(false)}
               <div className="flex gap-3">
-                <button onClick={addAiResult} disabled={saving}
+                <button onClick={addAiResult} disabled={saving || textResult.calories <= 0}
                   className="flex-1 bg-lime text-canvas font-display font-bold py-3 rounded-xl text-sm uppercase tracking-wider hover:bg-lime-glow transition-all disabled:opacity-50">
                   {saving ? "Saving..." : "Add to Log"}
                 </button>

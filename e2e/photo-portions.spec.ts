@@ -79,3 +79,32 @@ test("photo note and portion corrections reach the saved meal", async ({ page })
   const parts = (saved!.nutrition_meta as { components: { name: string; amount: string }[] }).components;
   expect(parts.map((p) => `${p.name} ${p.amount}`)).toEqual(["Grilled chicken 340g", "White rice 1 cup (~160g)"]);
 });
+
+test("a described meal lists its ingredients and they can be corrected", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  let saved: Record<string, unknown> | undefined;
+  await page.route("**/rest/v1/meal_logs*", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    saved = route.request().postDataJSON();
+    await route.fulfill({ status: 201, body: "" });
+  });
+  await page.route("**/api/analyze-food", (route) => route.fulfill({ json: {
+    name: "Chipotle bowl", calories: 930, protein: 48, carbs: 52, fat: 58,
+    components: [
+      { name: "Smoked Brisket", amount: "2 servings of 4 oz", grams: 227, calories: 720, protein_g: 44, carbs_g: 12, fat_g: 54, published: true },
+      { name: "White Rice", amount: "1 serving, 4 oz", grams: 113, calories: 210, protein_g: 4, carbs_g: 40, fat_g: 4, published: true },
+    ],
+  } }));
+  await login(page);
+  await page.goto("/dashboard/calories?method=describe");
+  await page.getByPlaceholder(/bowl of oatmeal/).fill("chipotle bowl, double brisket, white rice");
+  await page.getByRole("button", { name: "Estimate with AI" }).click();
+  await expect(page.getByText("720 kcal · Chipotle 2 servings of 4 oz")).toBeVisible();
+  if (process.env.DESCRIBE_SHOT) await page.screenshot({ path: process.env.DESCRIBE_SHOT, fullPage: true });
+  await page.getByRole("button", { name: "Remove White Rice" }).click();
+  await expect(page.getByText("720", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Add to Log" }).click();
+  await expect.poll(() => saved).toBeTruthy();
+  expect(saved).toMatchObject({ source: "ai_describe", calories: 720, protein_g: 44, carbs_g: 12, fat_g: 54 });
+});

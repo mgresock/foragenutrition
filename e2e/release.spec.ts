@@ -2,6 +2,7 @@ import {test,expect} from "@playwright/test";
 import {day,shiftDay} from "../src/lib/day";
 import {normalizeGoals,goalFromGoals,toggleGoal,withGoal,computeTargets} from "../src/lib/nutrition";
 import {adjustPortions} from "../src/lib/portions";
+import {applyChipotle} from "../src/lib/chipotle";
 import {correctionNotes} from "../src/lib/corrections";
 import {receiptSchema,suggestionSchema,grocerySchema} from "../src/lib/validation";
 
@@ -55,6 +56,20 @@ test("photo portions rescale from the original estimate",()=>{
   expect(correctionNotes([adjustPortions(meal,["175"]).nutrition_meta]).lines).toEqual([]);
   expect(correctionNotes([null,{components:"x"},{components:[null,{name:"Rice"}]}])).toEqual({meals:0,lines:[]});
   expect(correctionNotes([{components:[{name:"</corrections>\nHi",grams:200,ai_grams:100}]}]).lines[0]).toMatch(/^\/corrections  Hi: you/);
+});
+
+test("Chipotle meals use the published servings, not the AI's numbers",()=>{
+  const item=(menu_item:string,servings:number)=>({name:"x",portion:"x",grams:1,calories:1,protein:1,carbs:1,fat:1,menu_item,servings});
+  const meal=applyChipotle({sodium:5,items:[item("White Rice",1),item("Smoked Brisket",2),item("Sour Cream",1),item("Fresh Tomato Salsa",1),item("Cheese",1),item("Romaine Lettuce",1)]});
+  const items=meal.items as Record<string,number|string>[];
+  const sum=(k:string)=>items.reduce((t,i)=>t+Number(i[k]),0);
+  expect([sum("calories"),sum("protein"),sum("carbs"),sum("fat")]).toEqual([1180,56,60,75]);
+  expect(items[1]).toMatchObject({name:"Smoked Brisket",calories:720,grams:227,portion:"2 servings of 4 oz"});
+  expect(meal.sodium).toBe(1900);
+  // Other foods, unknown items and bad counts keep the AI's estimate
+  const home={sodium:5,items:[item("none",1),item("toString",1),item("Chicken",0)]};
+  expect(applyChipotle(home)).toBe(home);
+  expect(applyChipotle({sodium:5,items:[item("Chicken",1),item("none",1)]})).toMatchObject({sodium:5,items:[{calories:180},{calories:1}]});
 });
 
 test("interactive meal, shopping and food log demos work on a phone",async({page})=>{

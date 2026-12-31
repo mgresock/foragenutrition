@@ -2,19 +2,20 @@
 
 import { MAX_GRAMS, type PortionPart } from "@/lib/portions";
 
-// Editable weight for each food the photo AI found. `grams[i]` is undefined
+// Editable weight for each food the AI found in a photo or description. `grams[i]` is undefined
 // until the user touches part i; "0" means left out.
-export function PhotoPortions({ parts, adjusted, grams, disabled, onChange }: {
+export function PhotoPortions({ parts, adjusted, grams, disabled, learns, onChange }: {
   parts: PortionPart[];
   adjusted: (PortionPart | null)[];
   grams: (string | undefined)[];
   disabled: boolean;
+  learns?: boolean; // photo corrections feed later photo estimates
   onChange: (index: number, value: string | undefined) => void;
 }) {
   return (
     <div className="mb-4">
       <p className="text-text-primary text-sm font-medium">Check the portions</p>
-      <p className="text-text-muted text-xs mb-3">Change a weight or remove a food and the totals update. Forage uses your corrections to improve your next photo estimates.</p>
+      <p className="text-text-muted text-xs mb-3">Change a weight or remove a food and the totals update.{learns ? " Forage uses your corrections to improve your next photo estimates." : ""}</p>
       <ul className="space-y-2">
         {parts.map((part, i) => {
           const now = adjusted[i];
@@ -22,7 +23,7 @@ export function PhotoPortions({ parts, adjusted, grams, disabled, onChange }: {
             <li key={i} className="flex items-center gap-2 bg-surface border border-border rounded-xl px-3 py-2">
               <div className="flex-1 min-w-0">
                 <p className={`text-sm leading-tight break-words ${now ? "text-text-primary" : "text-text-muted line-through"}`}>{part.name}</p>
-                <p className="text-text-muted text-xs num">{now ? `${now.calories} kcal` : "Not counted"}{part.amount ? ` · AI guess ${part.amount}` : ""}</p>
+                <p className="text-text-muted text-xs num">{now ? `${now.calories} kcal` : "Not counted"}{part.amount ? ` · ${part.published ? "Chipotle" : "AI guess"} ${part.amount}` : ""}</p>
               </div>
               {part.grams ? (
                 <label className="flex items-center gap-1 text-text-muted text-xs">
