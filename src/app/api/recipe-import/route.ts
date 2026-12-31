@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     if (cached) return NextResponse.json({ ...cached, cached: true });
 
     const access = await checkAiAccess(user.id, user.email ?? "");
-    if (!access.allowed) return NextResponse.json({ error: "Monthly AI limit reached.", upgrade: true }, { status: 402 });
+    if (!access.allowed) return NextResponse.json(access.denial, { status: 402 });
 
     // Fetch + strip the page to text (cap so the prompt stays small)
     let text = "";

@@ -28,11 +28,7 @@ export async function POST(req: NextRequest) {
 
     const access = await checkAiAccess(user.id, user.email ?? "");
     if (!access.allowed) {
-      return NextResponse.json({
-        error: "Monthly AI limit reached. Upgrade to Pro for unlimited access.",
-        upgrade: true,
-        remaining: 0,
-      }, { status: 402 });
+      return NextResponse.json(access.denial, { status: 402 });
     }
 
     const formData = await req.formData();

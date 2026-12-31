@@ -1,4 +1,5 @@
 import { adminSupabase } from "./supabase/admin";
+import { AI_DAILY_LIMIT, aiDailyLimiter } from "./ratelimit";
 
 export const DEV_EMAILS = ["mcgresock@gmail.com"];
 export const FREE_MONTHLY_LIMIT = 15;
@@ -15,54 +16,48 @@ export async function getUserTier(userId: string, email: string): Promise<Tier> 
   return (data?.subscription_tier as Tier) ?? "free";
 }
 
-// Call this before every AI request. Returns whether the request is allowed.
-export async function checkAiAccess(
-  userId: string,
-  email: string
-): Promise<{ allowed: boolean; tier: Tier; remaining: number | null }> {
+export interface AiAccess {
+  allowed: boolean;
+  tier: Tier;
+  remaining: number | null;
+  denial: { error: string; upgrade: boolean; remaining: 0 }; // body to send with a 402 when not allowed
+}
+
+// Call this before every AI request. Free accounts get FREE_MONTHLY_LIMIT a
+// month and Pro gets AI_DAILY_LIMIT a day. Throws if usage can't be counted,
+// so a database problem never hands out free requests.
+export async function checkAiAccess(userId: string, email: string): Promise<AiAccess> {
   const tier = await getUserTier(userId, email);
-  if (tier === "pro") return { allowed: true, tier, remaining: null };
+  const monthly = { error: "Monthly AI limit reached. Upgrade to Pro for more.", upgrade: true, remaining: 0 } as const;
+  const daily = { error: `You've reached today's limit of ${AI_DAILY_LIMIT} AI requests. Try again tomorrow.`, upgrade: false, remaining: 0 } as const;
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-
-  // Preferred path: atomic increment via RPC (no read-then-write race under bursts).
-  // Falls back to the manual path below if the function isn't deployed yet.
-  const { data: rpc, error: rpcErr } = await adminSupabase.rpc("increment_ai_usage", {
-    p_user_id: userId,
-    p_month_start: monthStart,
-    p_limit: FREE_MONTHLY_LIMIT,
-  });
-  if (!rpcErr && Array.isArray(rpc) && rpc[0]) {
-    const row = rpc[0] as { allowed: boolean; used: number };
-    return { allowed: row.allowed, tier, remaining: row.allowed ? Math.max(0, FREE_MONTHLY_LIMIT - row.used) : 0 };
+  let remaining: number | null = null;
+  if (tier === "free") {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    // Counts atomically, so a burst can't slip past the limit
+    const count = async () => {
+      const { data, error } = await adminSupabase.rpc("increment_ai_usage", {
+        p_user_id: userId, p_month_start: monthStart, p_limit: FREE_MONTHLY_LIMIT,
+      });
+      const row = Array.isArray(data) ? (data[0] as { allowed: boolean; used: number | null } | undefined) : undefined;
+      if (error || !row) throw new Error("AI usage could not be counted");
+      return row;
+    };
+    let row = await count();
+    if (row.used == null) {
+      // Some older accounts have no profile row, so nothing was counted
+      const { error } = await adminSupabase.from("profiles").upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
+      if (error) throw new Error("AI usage could not be counted");
+      row = await count();
+      if (row.used == null) throw new Error("AI usage could not be counted");
+    }
+    if (!row.allowed) return { allowed: false, tier, remaining: 0, denial: monthly };
+    remaining = Math.max(0, FREE_MONTHLY_LIMIT - (row.used ?? 0));
+  } else {
+    // Like the other limiters, let requests through if Redis is unavailable
+    const day = await aiDailyLimiter?.limit(userId).catch((err) => { console.error("AI daily limiter unavailable:", err); return null; });
+    if (day && !day.success) return { allowed: false, tier, remaining: 0, denial: daily };
   }
-
-  const { data } = await adminSupabase
-    .from("profiles")
-    .select("ai_requests_month, ai_requests_reset_at")
-    .eq("id", userId)
-    .single();
-
-  let count = data?.ai_requests_month ?? 0;
-
-  // Reset counter if we've rolled into a new month
-  if (!data?.ai_requests_reset_at || data.ai_requests_reset_at < monthStart) {
-    count = 0;
-    await adminSupabase
-      .from("profiles")
-      .update({ ai_requests_month: 0, ai_requests_reset_at: monthStart })
-      .eq("id", userId);
-  }
-
-  if (count >= FREE_MONTHLY_LIMIT) {
-    return { allowed: false, tier, remaining: 0 };
-  }
-
-  await adminSupabase
-    .from("profiles")
-    .update({ ai_requests_month: count + 1 })
-    .eq("id", userId);
-
-  return { allowed: true, tier, remaining: FREE_MONTHLY_LIMIT - count - 1 };
+  return { allowed: true, tier, remaining, denial: monthly };
 }

@@ -126,7 +126,7 @@ export default function Home() {
       <div className="plans">
         <article><h3>Forage Free</h3><strong>$0</strong><p>Meal logging, macro targets and 15 AI requests per month. No card needed.</p>
           <button onClick={start}>Create free account <ArrowUpRight/></button></article>
-        <article><h3>Forage Pro</h3><strong>{annual?"$69.99":"$7.99"} <small>/ {annual?"year":"month"}</small></strong><p>Unlimited AI requests for meal ideas, photo logs and grocery plans. New subscribers can try Pro free for 7 days.</p>
+        <article><h3>Forage Pro</h3><strong>{annual?"$69.99":"$7.99"} <small>/ {annual?"year":"month"}</small></strong><p>Up to 50 AI requests a day for meal ideas, photo logs and grocery plans. New subscribers can try Pro free for 7 days.</p>
           <button onClick={start}>Sign up to explore Pro <ArrowUpRight/></button></article>
       </div>
     </div></section>

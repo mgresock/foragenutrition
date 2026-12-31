@@ -61,6 +61,11 @@ const NUTRITION_TOOL: Anthropic.Tool = {
   },
 };
 
+// Claude keeps the tool list and system prompt for 5 minutes, so requests close
+// together pay a fraction of the price for that part. The prompt cache only
+// helps repeat instructions; Redis (cacheGet) skips the request altogether.
+const cachedSystem = (text: string): Anthropic.TextBlockParam[] => [{ type: "text", text, cache_control: { type: "ephemeral" } }];
+
 function extractToolInput(response: Anthropic.Message): Record<string, unknown> | null {
   if (response.stop_reason !== "tool_use") return null; // cut off mid-call
   const block = response.content.find((b) => b.type === "tool_use");
@@ -103,31 +108,29 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const quotaError = () => NextResponse.json({
-      error: "Monthly AI limit reached. Upgrade to Pro for unlimited access.",
-      upgrade: true,
-      remaining: 0,
-    }, { status: 402 });
-
     const contentType = req.headers.get("content-type") || "";
 
     // TEXT / BRAND mode
     if (contentType.includes("application/json")) {
-      const { description, brand, product, serving } = await req.json();
+      // Cap the text: every character sent is billed
+      const body = await req.json();
+      const text = (v: unknown, max: number) => (v == null ? "" : String(v)).trim().slice(0, max);
+      const description = text(body.description, 1000);
+      const brand = text(body.brand, 120), product = text(body.product, 120), serving = text(body.serving, 80);
 
       let prompt = "";
       let ck = "";
 
       if (brand || product) {
         const servingNote = serving ? ` (serving size: ${serving})` : "";
-        ck = cacheKey("food:brand:v3", `${brand ?? ""}|${product ?? ""}|${serving ?? ""}`);
+        ck = cacheKey("food:brand:v3", `${brand}|${product}|${serving}`);
         prompt = `Look up the published nutrition label for this branded food item:
 Brand: ${brand || "unknown"}
 Product: ${product || "unknown"}${servingNote}
 
 Call log_nutrition with the values from the official nutrition label for the stated serving. Put the product as a single entry in items. Use exact label values where you know them; if estimating, set confidence to "low".`;
       } else if (description) {
-        ck = cacheKey("food:desc:v3", String(description));
+        ck = cacheKey("food:desc:v3", description);
         prompt = `A user described their meal: "${description}"
 
 Estimate its nutrition ACCURATELY by decomposing it:
@@ -145,12 +148,12 @@ Set confidence based on how specific the description was.`;
       if (cached) return NextResponse.json({ ...cached, cached: true });
 
       const access = await checkAiAccess(user.id, user.email ?? "");
-      if (!access.allowed) return quotaError();
+      if (!access.allowed) return NextResponse.json(access.denial, { status: 402 });
 
       const response = await client.messages.create({
         model: FAST_MODEL,
         max_tokens: 3072,
-        system: "You are a precise sports-nutrition estimator. Decompose meals into components, estimate each portion's weight, and derive macros from standard nutrition data. Always call log_nutrition; the totals must equal the sum of the items.",
+        system: cachedSystem("You are a precise sports-nutrition estimator. Decompose meals into components, estimate each portion's weight, and derive macros from standard nutrition data. Always call log_nutrition; the totals must equal the sum of the items."),
         tools: [NUTRITION_TOOL],
         tool_choice: { type: "any" },
         messages: [{ role: "user", content: prompt }],
@@ -181,7 +184,7 @@ Set confidence based on how specific the description was.`;
 
     // Images aren't cached — each photo is unique, so every one uses quota
     const imgAccess = await checkAiAccess(user.id, user.email ?? "");
-    if (!imgAccess.allowed) return quotaError();
+    if (!imgAccess.allowed) return NextResponse.json(imgAccess.denial, { status: 402 });
 
     // What this user corrected on earlier photos. Never block an estimate on it.
     const { data: past, error: pastError } = await supabase.from("meal_logs").select("nutrition_meta")
@@ -197,7 +200,7 @@ Set confidence based on how specific the description was.`;
       model: VISION_MODEL,
       max_tokens: 12000,
       ...effort("low"),
-      system: "You are a precise sports-nutrition estimator analyzing food photos. Identify every component, estimate portion sizes from visual scale cues, and derive macros from standard nutrition data. Always call log_nutrition; the totals must equal the sum of the items.",
+      system: cachedSystem("You are a precise sports-nutrition estimator analyzing food photos. Identify every component, estimate portion sizes from visual scale cues, and derive macros from standard nutrition data. Always call log_nutrition; the totals must equal the sum of the items."),
       tools: [NUTRITION_TOOL],
       tool_choice: { type: "auto" },
       messages: [{
