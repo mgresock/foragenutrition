@@ -1,8 +1,8 @@
 // Orders food search results by how closely the name matches what was typed.
-// The food databases match any field and sort by their own rules, so "bread"
-// can return crumbs, spreads and sandwiches before bread.
+// The food databases match any field and sort by their own rules, so "eggs"
+// can return mayonnaise and chocolate before eggs.
 
-interface Food { name: string; brand: string }
+interface Food { name: string; brand: string; generic?: boolean; calories?: number; protein_g?: number; carbs_g?: number; fat_g?: number }
 
 const words = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’]/g, "").split(/[^a-z0-9%]+/).filter(Boolean).map(stem);
@@ -33,12 +33,26 @@ function match(token: string, target: string[], last: boolean) {
   return 0;
 }
 
+// Forms people rarely mean unless they say so
+const UNUSUAL = /\b(dried|dehydrated|powder(ed)?|frozen|canned|salted|substitute|imitation|infant|baby ?food|industrial|unenriched|glutinous|fluid|dry)\b/gi;
+
+// Entries whose calories don't fit their protein, carbs and fat are missing or mistyped data
+function suspect(f: Food) {
+  if (f.calories == null) return false;
+  const fromMacros = (f.protein_g ?? 0) * 4 + (f.carbs_g ?? 0) * 4 + (f.fat_g ?? 0) * 9;
+  return Math.abs(f.calories - fromMacros) > Math.max(40, Math.max(f.calories, fromMacros) * 0.4);
+}
+
 // `close` = how many results at the front contain everything that was typed.
 export function rankFoods<T extends Food>(query: string, foods: T[]): { results: T[]; close: number } {
   const all = words(query);
   const tokens = all.filter((t) => !FILLER.has(t));
   const q = tokens.length ? tokens : all;
   if (!q.length) return { results: foods, close: foods.length };
+
+  // Zero calories is right for diet soda, but missing data when most matches have calories
+  const zero = (f: Food) => f.calories === 0;
+  const zeroIsOdd = foods.filter(zero).length < foods.length / 3;
 
   const scored = foods.map((food, order) => {
     const name = words(food.name), brand = words(food.brand);
@@ -52,8 +66,11 @@ export function rankFoods<T extends Food>(query: string, foods: T[]): { results:
     // Otherwise the food itself is usually the last word: "wheat bread", not "bread crumbs"
     const isTheFood = content.length > 0 && (q.includes(content[content.length - 1]) || plain);
     const score = (hits.reduce((s, h) => s + h, 0) / q.length) * 10 - Math.min(extra, 6) * (plain ? 0.15 : 0.5) + (phrase ? 1 : 0) + (isTheFood ? 1.5 : 0);
-    return { food, order, score, weakest };
+    const unusual = food.name.match(UNUSUAL)?.some((w) => !query.toLowerCase().includes(w.toLowerCase()));
+    return { food, order, score: score - (unusual ? 1.5 : 0) - (suspect(food) || (zeroIsOdd && zero(food)) ? 4 : 0), weakest, plain };
   });
+  // Lead with a few plain foods ("Egg, whole, raw, fresh"), then products
+  scored.filter((s) => s.food.generic && s.plain).sort((a, b) => b.score - a.score || a.order - b.order).slice(0, 3).forEach((s) => { s.score += 3; });
   // "egg" shouldn't count eggplant as close once real egg results exist
   const bar = scored.some((s) => s.weakest >= 0.7) ? 0.7 : 0.4;
   const isClose = (s: { weakest: number }) => s.weakest >= bar;

@@ -39,3 +39,19 @@ export function amountUnits(food: { basis: "serving" | "100g"; serving_size: str
 }
 
 export const tidy = (n: number) => String(Math.round(n * 100) / 100);
+
+// Labels arrive in many styles: "2 onz (56 g)", "38 grm (38 g)", "1/5 cake (136g) (136 g)", "0.667 cup | about (30 g)"
+export function cleanServing(raw: string): string {
+  const s = raw.toLowerCase().replace(/\bonz\b/g, "oz").replace(/\bgr[ma]?\b/g, "g").replace(/\bmlt\b/g, "ml").replace(/\s*\|[^(]*/g, " ")
+    .replace(/(\d)(g|ml|oz)\b/g, "$1 $2").replace(/\d+\.\d+(?= (g|ml|oz)\b)/g, (n) => String(Math.round(Number(n) * 10) / 10)).replace(/\s+/g, " ").trim();
+  const parts = [...new Set([s.replace(/\([^)]*\)/g, "").trim(), ...[...s.matchAll(/\(([^)]*)\)/g)].map((m) => m[1].trim())])].filter(Boolean);
+  return (parts.length > 1 ? `${parts[0]} (${parts.slice(1).join(", ")})` : parts[0] ?? "").slice(0, 60);
+}
+
+// "OREO MUFFINS, OREO" -> "Oreo Muffins"
+export function cleanName(raw: string): string {
+  const parts = raw.replace(/\s+/g, " ").trim().split(", ");
+  if (parts.length > 1 && parts[0].toLowerCase().includes(parts[parts.length - 1].toLowerCase())) parts.pop();
+  const name = parts.join(", ");
+  return /[a-z]/.test(name) ? name : name.toLowerCase().replace(/(^|[\s(/&-])([a-z])/g, (_, before, c) => before + c.toUpperCase());
+}

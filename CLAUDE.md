@@ -362,6 +362,14 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
 
+### 2026-12-30 — Food search fixes from real results
+
+Live results showed "eggs" leading with Cadbury Mini Eggs and no plain eggs.
+- `/api/food-search` only asks Open Food Facts for US products (it is worldwide and mostly returned European ones) and retries its random 503s. Barcode scans still cover every country.
+- USDA's plain foods are now searched every time, and up to 3 lead the results. USDA products fill in when fewer than 8 results are close. This uses more USDA requests: `DEMO_KEY` allows about 10 an hour, so set `USDA_FDC_API_KEY` in Vercel.
+- Entries whose calories don't fit their macros rank lower. Odd labels ("2 onz", "38 grm") and all-caps names are cleaned (`cleanServing`, `cleanName` in `src/lib/serving.ts`).
+- Answers with a source missing are cached for 15 minutes instead of 7 days. Cache keys are now `v3`.
+
 ### 2026-12-29 — Partial servings, closer search results, add button
 
 - Food search amounts: type 0.5, 1/2 or 1 1/2, use quick buttons, or switch to pieces ("slices") or grams when the label gives them (`src/lib/serving.ts`). The old box reset to 1 while typing 0.5. Entries save `nutrition_meta.amount` ("1 slices") next to `servings`.
