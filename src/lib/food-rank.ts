@@ -33,8 +33,15 @@ function match(token: string, target: string[], last: boolean) {
   return 0;
 }
 
+// Words that describe the everyday version of a food in USDA names. Anything else
+// ("cheese" in "Bread, cheese", "sheep" in "Milk, sheep") makes it a different food.
+const EVERYDAY = new Set(words(`raw fresh whole cooked boiled hard roasted baked grilled steamed drained plain ripe slightly large grade a
+  boneless skinless breast thigh ground meat flesh only skin broiler broilers fryers white long grain regular enriched commercially prepared
+  commercial all varieties creamy smooth style old fashioned nonfat lowfat reduced low fat free skim fluid milkfat 3 25% 3.25% 2% 1% 5%
+  added vitamin c d without with no salt pasteurized sweetened unsweetened green red peeled year round average`.replace(/\n/g, " ")));
+
 // Forms people rarely mean unless they say so
-const UNUSUAL = /\b(dried|dehydrated|powder(ed)?|frozen|canned|salted|substitute|imitation|infant|baby ?food|industrial|unenriched|glutinous|fluid|dry)\b/gi;
+const UNUSUAL = /\b(dried|dehydrated|powder(ed)?|frozen|canned|salted|substitute|imitation|infant|baby ?food|industrial|unenriched|glutinous|dry)\b/gi;
 
 // Entries whose calories don't fit their protein, carbs and fat are missing or mistyped data
 function suspect(f: Food) {
@@ -64,13 +71,21 @@ export function rankFoods<T extends Food>(query: string, foods: T[]): { results:
     // USDA names lead with the food, then its details: "Egg, whole, raw, fresh"
     const plain = /^[^,]+,/.test(food.name) && words(food.name.split(",")[0]).every((w) => q.includes(w));
     // Otherwise the food itself is usually the last word: "wheat bread", not "bread crumbs"
-    const isTheFood = content.length > 0 && (q.includes(content[content.length - 1]) || plain);
+    const isTheFood = content.length > 0 && (plain || (!food.generic && q.includes(content[content.length - 1])));
     const score = (hits.reduce((s, h) => s + h, 0) / q.length) * 10 - Math.min(extra, 6) * (plain ? 0.15 : 0.5) + (phrase ? 1 : 0) + (isTheFood ? 1.5 : 0);
     const unusual = food.name.match(UNUSUAL)?.some((w) => !query.toLowerCase().includes(w.toLowerCase()));
-    return { food, order, score: score - (unusual ? 1.5 : 0) - (suspect(food) || (zeroIsOdd && zero(food)) ? 4 : 0), weakest, plain };
+    // A plain food in its everyday form may lead; other USDA entries go below products
+    const everyday = !!food.generic && plain && !unusual && content.every((w) => EVERYDAY.has(w) || q.includes(w));
+    const lift = everyday ? (content.includes("whole") ? 0.5 : content.includes("skin") ? -0.3 : 0) : food.generic ? -1.5 : 0;
+    return { food, order, score: score + lift - (unusual ? 1.5 : 0) - (suspect(food) || (zeroIsOdd && zero(food)) ? 4 : 0), weakest, everyday };
   });
   // Lead with a few plain foods ("Egg, whole, raw, fresh"), then products
-  scored.filter((s) => s.food.generic && s.plain).sort((a, b) => b.score - a.score || a.order - b.order).slice(0, 3).forEach((s) => { s.score += 3; });
+  const lead = scored.filter((s) => s.everyday).sort((a, b) => b.score - a.score || a.order - b.order);
+  const top = lead.slice(0, 3);
+  // People log food cooked and raw, and the numbers differ a lot, so offer both
+  const cooked = lead.find((s) => /\bcooked\b/i.test(s.food.name));
+  if (cooked && !top.includes(cooked)) top[2] = cooked;
+  top.forEach((s) => { s.score += 3; });
   // "egg" shouldn't count eggplant as close once real egg results exist
   const bar = scored.some((s) => s.weakest >= 0.7) ? 0.7 : 0.4;
   const isClose = (s: { weakest: number }) => s.weakest >= bar;

@@ -50,7 +50,7 @@ export function cleanServing(raw: string): string {
 
 // "OREO MUFFINS, OREO" -> "Oreo Muffins"
 export function cleanName(raw: string): string {
-  const parts = raw.replace(/\s+/g, " ").trim().split(", ");
+  const parts = raw.replace(/\(includes foods for usda[^)]*\)/i, "").replace(/\s+/g, " ").trim().split(", ");
   if (parts.length > 1 && parts[0].toLowerCase().includes(parts[parts.length - 1].toLowerCase())) parts.pop();
   const name = parts.join(", ");
   return /[a-z]/.test(name) ? name : name.toLowerCase().replace(/(^|[\s(/&-])([a-z])/g, (_, before, c) => before + c.toUpperCase());

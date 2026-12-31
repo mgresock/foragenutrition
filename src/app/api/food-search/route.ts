@@ -110,7 +110,7 @@ async function usdaSearch(q: string, kind: "generic" | "branded"): Promise<FoodR
   const types = kind === "generic" ? "Foundation,SR Legacy" : "Branded";
   try {
     const res = await fetch(
-      `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${key}&query=${encodeURIComponent(q)}&pageSize=25&dataType=${encodeURIComponent(types)}`,
+      `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${key}&query=${encodeURIComponent(q)}&pageSize=${kind === "generic" ? 200 : 25}&dataType=${encodeURIComponent(types)}`,
       { signal: AbortSignal.timeout(8000) }
     );
     if (!res.ok) return null;
@@ -133,7 +133,7 @@ async function usdaSearch(q: string, kind: "generic" | "branded"): Promise<FoodR
         id: `usda:${f.fdcId}`, name: cleanName(name), generic: kind === "generic",
         brand: kind === "generic" ? "USDA" : cleanName(String(f.brandName || f.brandOwner || "").trim()),
         basis: "100g", serving_size: cleanServing(household ? `${household} (${size})` : size), calories: Math.round(cal),
-        protein_g: round(byId(1003)) ?? 0, carbs_g: round(byId(1005)) ?? 0, fat_g: round(byId(1004)) ?? 0,
+        protein_g: Math.max(0, round(byId(1003)) ?? 0), carbs_g: Math.max(0, round(byId(1005)) ?? 0), fat_g: Math.max(0, round(byId(1004)) ?? 0),
         fiber_g: round(byId(1079)), sugar_g: round(byId(2000)), saturated_fat_g: round(byId(1258)),
         sodium_mg: sodium != null ? Math.round(sodium) : undefined,
       });
@@ -175,7 +175,7 @@ export async function GET(req: NextRequest) {
 
     // ── Text search ──
     if (q.length >= 2) {
-      const ck = cacheKey("off:q:v3", q);
+      const ck = cacheKey("off:q:v4", q);
       const cached = await cacheGet<{ results: FoodResult[]; close: number }>(ck);
       if (cached) return NextResponse.json({ ...cached, cached: true });
 

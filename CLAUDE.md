@@ -362,6 +362,12 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
 
+### 2026-12-31 — Only everyday USDA foods lead the search
+
+- Live, "milk" led with dried buttermilk and "bread" with cheese bread. A USDA food now leads only when its name describes the everyday version (`EVERYDAY` in `src/lib/food-rank.ts`: raw, whole, cooked, white, ...); other USDA entries rank below products. A cooked version is included when there is one.
+- `/api/food-search` asks USDA for 200 plain foods instead of 25, because the basic entry is often far down its list. Slightly negative USDA carbs are shown as 0. Search cache key is now `v4`.
+- Security checks run against live with a throwaway account (logged-out API access, other users' rows and storage, self-granting Pro, SSRF, off-site redirects, forged Stripe events, rate limit): no holes found. To test the rate limit, send all requests over one connection; parallel connections can have different IPs.
+
 ### 2026-12-30 — Food search fixes from real results
 
 Live results showed "eggs" leading with Cadbury Mini Eggs and no plain eggs.

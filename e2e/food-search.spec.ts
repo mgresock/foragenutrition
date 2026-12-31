@@ -35,6 +35,17 @@ test("plain foods lead and broken entries sink", () => {
   expect(rankFoods("diet coke", [drink("Diet Coke Cherry", 0), drink("Diet Coke", 0)]).results[0].name).toBe("Diet Coke");
 });
 
+test("only everyday versions of plain foods lead", () => {
+  const top = (q: string, usda: string[]) => rankFoods(q, [...usda.map((name) => ({ name, brand: "USDA", generic: true })), { name: `Organic ${q}`, brand: "Shop" }]).results.map((f) => f.name);
+  expect(top("milk", ["Milk, buttermilk, dried", "Milk, sheep, fluid", "Crackers, milk", "Milk, whole, 3.25% milkfat, with added vitamin D"]).slice(0, 2))
+    .toEqual(["Milk, whole, 3.25% milkfat, with added vitamin D", "Organic milk"]);
+  expect(top("bread", ["Bread, cheese", "Bread, egg", "Bread, white, commercially prepared"]).slice(0, 2)).toEqual(["Bread, white, commercially prepared", "Organic bread"]);
+  // Raw and cooked are both offered
+  expect(top("chicken breast", ["Chicken breast, roll, oven-roasted", "Chicken, breast, boneless, skinless, raw", "Chicken, breast, meat and skin, raw", "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw",
+    "Chicken, broilers or fryers, breast, meat and skin, cooked, roasted", "Chicken, broilers or fryers, breast, meat only, cooked, roasted"]).slice(0, 3))
+    .toContain("Chicken, broilers or fryers, breast, meat only, cooked, roasted");
+});
+
 test("database labels are cleaned up", () => {
   expect(["2 onz (56 g)", "38 grm (38 g)", "1/5 cake (136g) (136 g)", "0.667 cup | about (30 g)", "2 Slices (56g)", "", "30 g", "1 container (170.097 g)"].map(cleanServing))
     .toEqual(["2 oz (56 g)", "38 g", "1/5 cake (136 g)", "0.667 cup (30 g)", "2 slices (56 g)", "", "30 g", "1 container (170.1 g)"]);
