@@ -91,15 +91,15 @@ test("a described meal lists its ingredients and they can be corrected", async (
   await page.route("**/api/analyze-food", (route) => route.fulfill({ json: {
     name: "Chipotle bowl", calories: 930, protein: 48, carbs: 52, fat: 58,
     components: [
-      { name: "Smoked Brisket", amount: "2 servings of 4 oz", grams: 227, calories: 720, protein_g: 44, carbs_g: 12, fat_g: 54, published: true },
-      { name: "White Rice", amount: "1 serving, 4 oz", grams: 113, calories: 210, protein_g: 4, carbs_g: 40, fat_g: 4, published: true },
+      { name: "Smoked Brisket", amount: "2 × 4 oz", grams: 227, calories: 720, protein_g: 44, carbs_g: 12, fat_g: 54, from: "Chipotle" },
+      { name: "White Rice", amount: "4 oz", grams: 113, calories: 210, protein_g: 4, carbs_g: 40, fat_g: 4, from: "Chipotle" },
     ],
   } }));
   await login(page);
   await page.goto("/dashboard/calories?method=describe");
   await page.getByPlaceholder(/bowl of oatmeal/).fill("chipotle bowl, double brisket, white rice");
   await page.getByRole("button", { name: "Estimate with AI" }).click();
-  await expect(page.getByText("720 kcal · Chipotle 2 servings of 4 oz")).toBeVisible();
+  await expect(page.getByText("720 kcal · Chipotle 2 × 4 oz")).toBeVisible();
   if (process.env.DESCRIBE_SHOT) await page.screenshot({ path: process.env.DESCRIBE_SHOT, fullPage: true });
   await page.getByRole("button", { name: "Remove White Rice" }).click();
   await expect(page.getByText("720", { exact: true })).toBeVisible();

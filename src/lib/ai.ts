@@ -1,9 +1,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 
-// Model for every text feature (and restaurant menu photos).
+// Model for text features (and restaurant menu photos), except food estimates.
 export const FAST_MODEL = "claude-haiku-5-5";
 
-// Model for meal photos and receipts. It always thinks and rejects a forced
+// Model for food estimates (photo and text) and receipts. It always thinks and rejects a forced
 // tool_choice ("any"/"tool"), so use "auto" and check that the tool was called.
 export const VISION_MODEL = "claude-sonnet-5-6";
 

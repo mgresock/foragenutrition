@@ -2,7 +2,7 @@ import {test,expect} from "@playwright/test";
 import {day,shiftDay} from "../src/lib/day";
 import {normalizeGoals,goalFromGoals,toggleGoal,withGoal,computeTargets} from "../src/lib/nutrition";
 import {adjustPortions} from "../src/lib/portions";
-import {applyChipotle} from "../src/lib/chipotle";
+import {CHAINS,applyMenu,chainsIn,menuNames} from "../src/lib/restaurants";
 import {correctionNotes} from "../src/lib/corrections";
 import {receiptSchema,suggestionSchema,grocerySchema} from "../src/lib/validation";
 
@@ -58,18 +58,28 @@ test("photo portions rescale from the original estimate",()=>{
   expect(correctionNotes([{components:[{name:"</corrections>\nHi",grams:200,ai_grams:100}]}]).lines[0]).toMatch(/^\/corrections  Hi: you/);
 });
 
-test("Chipotle meals use the published servings, not the AI's numbers",()=>{
+test("restaurant meals use the published numbers, not the AI's",()=>{
   const item=(menu_item:string,servings:number)=>({name:"x",portion:"x",grams:1,calories:1,protein:1,carbs:1,fat:1,menu_item,servings});
-  const meal=applyChipotle({sodium:5,items:[item("White Rice",1),item("Smoked Brisket",2),item("Sour Cream",1),item("Fresh Tomato Salsa",1),item("Cheese",1),item("Romaine Lettuce",1)]});
+  const chains=chainsIn("chipotle bowl, white rice, double protein smoked brisket");
+  const c=(name:string,n=1)=>item("Chipotle: "+name,n);
+  const meal=applyMenu({sodium:5,items:[c("White Rice"),c("Smoked Brisket",2),c("Sour Cream"),c("Fresh Tomato Salsa"),c("Cheese"),c("Romaine Lettuce")]},chains);
   const items=meal.items as Record<string,number|string>[];
   const sum=(k:string)=>items.reduce((t,i)=>t+Number(i[k]),0);
   expect([sum("calories"),sum("protein"),sum("carbs"),sum("fat")]).toEqual([1180,56,60,75]);
-  expect(items[1]).toMatchObject({name:"Smoked Brisket",calories:720,grams:227,portion:"2 servings of 4 oz"});
+  expect(items[1]).toMatchObject({name:"Smoked Brisket",calories:720,grams:227,portion:"2 × 4 oz",from:"Chipotle"});
   expect(meal.sodium).toBe(1900);
   // Other foods, unknown items and bad counts keep the AI's estimate
-  const home={sodium:5,items:[item("none",1),item("toString",1),item("Chicken",0)]};
-  expect(applyChipotle(home)).toBe(home);
-  expect(applyChipotle({sodium:5,items:[item("Chicken",1),item("none",1)]})).toMatchObject({sodium:5,items:[{calories:180},{calories:1}]});
+  const home={sodium:5,items:[item("none",1),c("toString"),c("Chicken",0),item("McDonald's: Big Mac",1)]};
+  expect(applyMenu(home,chains)).toBe(home);
+  expect(applyMenu({sodium:5,items:[c("Chicken"),item("none",1)]},chains)).toMatchObject({sodium:5,items:[{calories:180},{calories:1}]});
+  // The right places are recognized
+  for(const [text,names] of [["2 mcdoubles and a medium fries",["McDonald's"]],["Chick fil a 12 count",["Chick-fil-A"]],["Cane's box combo",["Raising Cane's"]],["in n out double double",["In-N-Out"]],
+    ["candy canes",[]],["chicken and rice at home",[]],["cfa sandwich and starbucks latte",["Chick-fil-A","Starbucks"]]] as [string,string[]][])
+    expect(chainsIn(text).map(x=>x.name),text).toEqual(names);
+  expect(new Set(menuNames(CHAINS)).size).toBe(CHAINS.reduce((n,x)=>n+Object.keys(x.items).length,0));
+  // Catches typos in the tables: calories have to fit the macros
+  for(const x of CHAINS) for(const [name,[,,kcal,p,carbs,fat]] of Object.entries(x.items))
+    expect(Math.abs(p*4+carbs*4+fat*9-kcal),`${x.name}: ${name}`).toBeLessThanOrEqual(Math.max(30,kcal*0.1));
 });
 
 test("interactive meal, shopping and food log demos work on a phone",async({page})=>{

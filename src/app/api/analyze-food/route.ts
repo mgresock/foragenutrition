@@ -1,13 +1,16 @@
-import { CHIPOTLE, CHIPOTLE_RULES, applyChipotle, mentionsChipotle } from "@/lib/chipotle";
+import { applyMenu, chainsIn, menuNames, menuRules } from "@/lib/restaurants";
 import { correctionNotes } from "@/lib/corrections";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { FAST_MODEL, VISION_MODEL, effort } from "@/lib/ai";
+import { VISION_MODEL, effort } from "@/lib/ai";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiAccess } from "@/lib/subscription";
 import { cacheGet, cacheSet, cacheKey } from "@/lib/cache";
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+// A web lookup can take a while
+export const maxDuration = 60;
 
 const MAX_IMAGE_BYTES = 7 * 1024 * 1024; // base64 adds ~33%; keeps us under the API's image limit
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -62,14 +65,23 @@ const NUTRITION_TOOL: Anthropic.Tool = {
   },
 };
 
-// The same tool, with each item tied to a Chipotle menu item
-const CHIPOTLE_TOOL = structuredClone(NUTRITION_TOOL) as Anthropic.Tool;
-{
-  const item = (CHIPOTLE_TOOL.input_schema.properties as { items: { items: { properties: Record<string, unknown>; required: string[] } } }).items.items;
-  item.properties.menu_item = { type: "string", enum: [...Object.keys(CHIPOTLE), "none"], description: "Matching Chipotle menu item, or none" };
-  item.properties.servings = { type: "number", description: "Number of standard Chipotle servings; double meat is 2" };
-  item.required.push("menu_item", "servings");
+// The text version of the tool: each item also says where its numbers came from,
+// and is tied to a published menu item when we have that restaurant.
+function textTool(menu: string[]): Anthropic.Tool {
+  const tool = structuredClone(NUTRITION_TOOL) as Anthropic.Tool;
+  const item = (tool.input_schema.properties as { items: { items: { properties: Record<string, unknown>; required: string[] } } }).items.items;
+  item.properties.looked_up = { type: "boolean", description: "true only if this item's numbers came from a web search result" };
+  item.required.push("looked_up");
+  if (menu.length) {
+    item.properties.menu_item = { type: "string", enum: [...menu, "none"], description: "Exactly matching published menu item, or none" };
+    item.properties.servings = { type: "number", description: "How many of the listed serving; double is 2" };
+    item.required.push("menu_item", "servings");
+  }
+  return tool;
 }
+
+// Runs on Anthropic's side. Each search costs 1 cent plus the text it reads.
+const WEB_SEARCH = { type: "web_search_20250305", name: "web_search", max_uses: 2 } as unknown as Anthropic.Tool;
 
 // Claude keeps the tool list and system prompt for 5 minutes, so requests close
 // together pay a fraction of the price for that part. The prompt cache only
@@ -100,7 +112,7 @@ function groundFromItems(input: Record<string, unknown>): Record<string, unknown
     fat_g: r1(Number(it.fat) || 0),
     // Weight behind the editable portions on the photo tab
     ...(Number(it.grams) > 0 ? { grams: r1(Number(it.grams)) } : {}),
-    ...(it.published === true ? { published: true } : {}),
+    ...(typeof it.from === "string" ? { from: it.from } : {}),
   }));
   return {
     ...input,
@@ -134,22 +146,23 @@ export async function POST(req: NextRequest) {
 
       if (brand || product) {
         const servingNote = serving ? ` (serving size: ${serving})` : "";
-        ck = cacheKey("food:brand:v4", `${brand}|${product}|${serving}`);
+        ck = cacheKey("food:brand:v5", `${brand}|${product}|${serving}`);
         prompt = `Look up the published nutrition label for this branded food item:
 Brand: ${brand || "unknown"}
 Product: ${product || "unknown"}${servingNote}
 
-Call log_nutrition with the values from the official nutrition label for the stated serving. Put the product as a single entry in items. Use exact label values where you know them; if estimating, set confidence to "low".`;
+Call log_nutrition with the values from the official nutrition label for the stated serving. Put the product as a single entry in items. Look up the current label with web_search unless it is in the published menu items below. If you can't find it, give your best estimate and set confidence to "low".`;
       } else if (description) {
-        ck = cacheKey("food:desc:v4", description);
+        ck = cacheKey("food:desc:v5", description);
         prompt = `A user described their meal: "${description}"
 
 Estimate its nutrition ACCURATELY by decomposing it:
 1. Break the meal into every distinct component — each food, plus cooking oils, butter, sauces, and dressings (these add significant hidden calories).
 2. For EACH component, estimate the portion with a weight in grams (use the amounts stated; otherwise assume realistic home/restaurant portions — cooked portions are usually LARGER than label single-servings).
-3. Look up each component's macros from standard per-100g nutrition data and scale to the portion. If the meal is from a restaurant chain, use that chain's published serving sizes and nutrition instead.
-4. "Double" means two full servings of that food, so its weight, calories and macros are twice a single serving. Restaurant meat servings are usually about 4 oz (113g) cooked, so double is about 8 oz (227g).
-5. Put every component in items. The totals must equal the sum of the items.
+3. Use standard per-100g nutrition data for the food as eaten (cooked meat, rice and pasta are not the same as raw or dry) and scale it to the portion.
+4. Meals from a restaurant or a packaged brand: use the published numbers. If it isn't in the published menu items below, look it up with web_search (search only the place or brand and the foods, nothing else about the person). Prefer the company's own numbers, for the US. Don't search for ordinary home-cooked food.
+5. "Double" means two full servings, so twice the weight, calories and macros of one. Restaurant meat servings are usually about 4 oz (113g) cooked.
+6. Put every component in items. Before answering, check that each item's calories fit its macros (4 per gram of protein and carbs, 9 per gram of fat, plus any alcohol) and that the whole meal is realistic for its size.
 Set confidence based on how specific the description was.`;
       } else {
         return NextResponse.json({ error: "No input provided" }, { status: 400 });
@@ -162,22 +175,31 @@ Set confidence based on how specific the description was.`;
       const access = await checkAiAccess(user.id, user.email ?? "");
       if (!access.allowed) return NextResponse.json(access.denial, { status: 402 });
 
-      const chipotle = mentionsChipotle(`${description} ${brand} ${product}`);
-      if (chipotle) prompt += `\n\n${CHIPOTLE_RULES}`;
+      const chains = chainsIn(`${description} ${brand} ${product}`);
+      if (chains.length) prompt += `\n\n${menuRules(chains)}`;
+      const tool = textTool(menuNames(chains));
 
-      const response = await client.messages.create({
-        model: FAST_MODEL,
-        max_tokens: 3072,
-        system: cachedSystem("You are a precise sports-nutrition estimator. Decompose meals into components, estimate each portion's weight, and derive macros from standard nutrition data. Always call log_nutrition; the totals must equal the sum of the items."),
-        tools: [chipotle ? CHIPOTLE_TOOL : NUTRITION_TOOL],
-        tool_choice: { type: "any" },
-        messages: [{ role: "user", content: prompt }],
-      });
+      const estimate = (search: boolean) => client.messages.create({
+        model: VISION_MODEL,
+        max_tokens: 8000,
+        ...effort("low"),
+        system: cachedSystem("You are a precise sports-nutrition estimator. Decompose meals into components, estimate each portion's weight, and derive macros from published or standard nutrition data. Always finish by calling log_nutrition; the totals must equal the sum of the items."),
+        tools: search ? [tool, WEB_SEARCH] : [tool],
+        tool_choice: { type: "auto" },
+        messages: [{ role: "user", content: search ? prompt : `${prompt}\n\nweb_search is not available now, so answer from what you know and call log_nutrition.` }],
+      }, { timeout: search ? 34_000 : 20_000, maxRetries: 0 });
 
-      const raw = extractToolInput(response);
+      // The tool call can't be forced on this model, and a lookup can fail or
+      // run long, so fall back once to an answer without searching.
+      const first = await estimate(true).catch((err) => { console.error("Food lookup failed:", err instanceof Error ? err.message : err); return null; });
+      let raw = first && extractToolInput(first);
+      const searched = !!raw && !!first && (first.content as { type: string }[]).some((b) => b.type === "web_search_tool_result");
+      if (!raw) raw = extractToolInput(await estimate(false));
       if (!raw) return NextResponse.json({ error: "Analysis failed" }, { status: 500 });
-      const input = groundFromItems(chipotle ? applyChipotle(raw) : raw);
-      await cacheSet(ck, input);
+      if (searched && Array.isArray(raw.items)) raw.items = raw.items.map((it) => (it?.looked_up === true ? { ...it, from: "web" } : it));
+      const input = groundFromItems(applyMenu(raw, chains));
+      // An answer without its lookup is kept for a day only, so a better one can replace it
+      await cacheSet(ck, input, first && extractToolInput(first) ? undefined : 60 * 60 * 24);
       return NextResponse.json(input);
     }
 

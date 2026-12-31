@@ -9,7 +9,7 @@ export interface PortionPart {
   carbs_g: number;
   fat_g: number;
   grams?: number; // the AI's weight estimate; parts without one can only be removed
-  published?: boolean; // numbers come from the restaurant, not the AI
+  from?: string; // where the numbers came from: a restaurant's name or "web"; unset = AI estimate
   ai_grams?: number; // set when the user changed `grams`; read by corrections.ts
 }
 

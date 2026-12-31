@@ -31,7 +31,7 @@ interface MealComponent {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
-  published?: boolean;
+  from?: string;
   fiber_g?: number;
   sugar_g?: number;
   saturated_fat_g?: number;
