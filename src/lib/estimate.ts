@@ -115,8 +115,8 @@ export function groundFromItems(input: Record<string, unknown>): Record<string, 
 
 export interface FoodText { description: string; brand: string; product: string; serving: string }
 export interface EstimateOptions { model: string; effort: "low" | "medium" | "high"; search: boolean }
-// Measured 2026-12-31 on 14 meals with known numbers: this was as accurate as
-// Sonnet 5.6 (0-3% off, see CLAUDE.md) at about a sixth of the cost.
+// Measured 2026-12-31 on 14 meals with known numbers: home meals
+// were 2-3% off on average (Sonnet 5.6: under 1%) at about a sixth of the cost.
 export const DEFAULT_ESTIMATE: EstimateOptions = { model: FAST_MODEL, effort: "low", search: true };
 
 export function foodPrompt({ description, brand, product, serving }: FoodText): string {
