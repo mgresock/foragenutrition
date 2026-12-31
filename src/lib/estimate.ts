@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { VISION_MODEL } from "@/lib/ai";
+import { FAST_MODEL } from "@/lib/ai";
 import { applyMenu, chainsIn, menuNames, menuRules } from "@/lib/restaurants";
 
 // Turns a described meal or a branded product into calories and macros.
@@ -115,7 +115,9 @@ export function groundFromItems(input: Record<string, unknown>): Record<string, 
 
 export interface FoodText { description: string; brand: string; product: string; serving: string }
 export interface EstimateOptions { model: string; effort: "low" | "medium" | "high"; search: boolean }
-export const DEFAULT_ESTIMATE: EstimateOptions = { model: VISION_MODEL, effort: "low", search: true };
+// Measured 2026-12-31 on 14 meals with known numbers: this was as accurate as
+// Sonnet 5.6 (0-3% off, see CLAUDE.md) at about a sixth of the cost.
+export const DEFAULT_ESTIMATE: EstimateOptions = { model: FAST_MODEL, effort: "low", search: true };
 
 export function foodPrompt({ description, brand, product, serving }: FoodText): string {
   if (brand || product) {
@@ -133,8 +135,9 @@ Estimate its nutrition ACCURATELY by decomposing it:
 2. For EACH component, estimate the portion with a weight in grams (use the amounts stated; otherwise assume realistic home/restaurant portions — cooked portions are usually LARGER than label single-servings).
 3. Use standard per-100g nutrition data for the food as eaten (cooked meat, rice and pasta are not the same as raw or dry) and scale it to the portion.
 4. Meals from a restaurant or a packaged brand: use the published numbers. If it isn't in the published menu items below, look it up with web_search (search only the place or brand and the foods, nothing else about the person). Prefer the company's own numbers, for the US. Don't search for ordinary home-cooked food.
+   When a search gives the calories and macros of the whole menu item or product, make that item ONE entry with exactly those numbers, times how many they had. Don't split it into ingredients and don't change it to fit the macros. If sources disagree, use the number most of them give. Only split a meal when no number for the whole item can be found, or when they built it from parts. If they left out something the published version includes, such as cheese or sauce, start from the published item and subtract that part.
 5. "Double" means two full servings, so twice the weight, calories and macros of one. Restaurant meat servings are usually about 4 oz (113g) cooked.
-6. Put every component in items. Before answering, check that each item's calories fit its macros (4 per gram of protein and carbs, 9 per gram of fat, plus any alcohol) and that the whole meal is realistic for its size.
+6. Put every component in items. Before answering, check that the calories of each item you estimated yourself fit its macros (4 per gram of protein and carbs, 9 per gram of fat, plus any alcohol) and that the whole meal is realistic for its size.
 Set confidence based on how specific the description was.`;
 }
 
