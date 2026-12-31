@@ -1424,6 +1424,7 @@ export default function CaloriesPage() {
               <label className="block text-xs text-text-secondary mb-2 uppercase tracking-wider">Describe your meal</label>
               <textarea
                 value={describeText}
+                maxLength={1000}
                 onChange={(e) => { setDescribeText(e.target.value); setAiResult(null); }}
                 placeholder="e.g. I had a large bowl of oatmeal with a scoop of protein powder, some blueberries, and a tablespoon of peanut butter"
                 rows={4}

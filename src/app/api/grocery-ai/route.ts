@@ -86,17 +86,19 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(()=>null);
     const options=groceryOptions.safeParse(body);
     if(!options.success) return NextResponse.json({error:"Check your budget and shopping preferences."},{status:400});
+    // Recent chat only, starting with a user turn: all of it is billed on every message
+    const chat = (Array.isArray(body.messages) ? body.messages : []).slice(-12)
+      .map((m: { role?: unknown; text?: unknown }) => ({ role: m?.role === "ai" ? "assistant" as const : "user" as const, content: String(m?.text ?? "").trim().slice(0, 1000) }))
+      .filter((m: { content: string }) => m.content);
+    while (chat[0]?.role === "assistant") chat.shift();
+    if (body.action !== "generate" && chat.at(-1)?.role !== "user") return NextResponse.json({ error: "Type a message first." }, { status: 400 });
     const access = await checkAiAccess(user.id, user.email ?? "");
     if (!access.allowed) {
-      return NextResponse.json({
-        error: "Monthly AI limit reached. Upgrade to Pro for unlimited access.",
-        upgrade: true,
-        remaining: 0,
-      }, { status: 402 });
+      return NextResponse.json(access.denial, { status: 402 });
     }
 
     // Only accept UI-state values from client — profile data is fetched server-side
-    const { action, messages, currentList, selectedStores: clientStores } = body;
+    const { action, currentList, selectedStores: clientStores } = body;
     // Sanitize store names — strip anything that isn't plain text to prevent prompt injection
     const selectedStores: string[] = Array.isArray(clientStores)
       ? clientStores
@@ -176,7 +178,7 @@ Stay within the weekly budget. Focus on high protein-per-dollar: chicken breast,
     // Chat action
     const systemPrompt = `You are a no-nonsense nutrition and grocery assistant for gym-goers focused on muscle and body composition.
 User profile: ${JSON.stringify(userProfile || {})}
-Current grocery list: ${JSON.stringify(currentList || [])}
+Current grocery list: ${JSON.stringify(Array.isArray(currentList) ? currentList.slice(0, 100) : []).slice(0, 12000)}
 This chat gives advice only. Never claim to have modified the list. Respect the provided weekly budget. Be concise and specific. Prioritize protein-dense, budget-friendly swaps. Keep replies under 3 sentences unless listing items.`;
 
     const response = await client.messages.create({
@@ -184,10 +186,7 @@ This chat gives advice only. Never claim to have modified the list. Respect the 
       max_tokens: 1500,
       ...effort("low"),
       system: systemPrompt,
-      messages: (messages || []).map((m: { role: string; text: string }) => ({
-        role: m.role === "ai" ? "assistant" : "user",
-        content: m.text,
-      })),
+      messages: chat,
     });
 
     const text = replyText(response);

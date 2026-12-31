@@ -28,3 +28,15 @@ export const apiLimiter = redis
       analytics: false,
     })
   : null;
+
+// AI requests per user. Bounds the Claude bill for Pro, which has no monthly
+// limit. Nobody logging real meals gets near it.
+export const AI_DAILY_LIMIT = 50;
+export const aiDailyLimiter = redis
+  ? new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(AI_DAILY_LIMIT, "1 d"),
+      prefix: "rl:ai",
+      analytics: false,
+    })
+  : null;

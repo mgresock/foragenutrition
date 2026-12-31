@@ -192,7 +192,7 @@ const { data: { user } } = await supabase.auth.getUser();
 if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 const access = await checkAiAccess(user.id, user.email ?? "");
-if (!access.allowed) return NextResponse.json({ error: "...", upgrade: true }, { status: 402 });
+if (!access.allowed) return NextResponse.json(access.denial, { status: 402 });
 ```
 
 ### Pro-only feature gate (scan-receipt, restaurant-menu image upload)
@@ -233,8 +233,8 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - `src/lib/subscription.ts` — `checkAiAccess(userId, email)` — call before every AI route
 - `getUserTier(userId, email)` — returns `"pro" | "free"` — use for feature gating (not just AI quota)
 - `DEV_EMAILS = ['mcgresock@gmail.com']` — always returns 'pro', never hits Stripe or usage counter
-- Free tier: 15 AI requests/month; Pro: unlimited
-- `checkAiAccess` returns `{ allowed, tier, remaining }` — return 402 with `{ error, upgrade: true }` when blocked
+- Free tier: 15 AI requests/month; Pro: 50 a day (`AI_DAILY_LIMIT` in `src/lib/ratelimit.ts`)
+- `checkAiAccess` returns `{ allowed, tier, remaining }` — return `access.denial` with status 402 when blocked. It throws if usage can't be counted
 - Stripe Checkout → `POST /api/stripe/checkout` → redirects to Stripe hosted page
 - Stripe webhook → `POST /api/stripe/webhook` → updates `profiles.subscription_tier`
 - Stripe env vars: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MONTHLY_PRICE_ID`, `STRIPE_YEARLY_PRICE_ID`
@@ -361,6 +361,13 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2026-12-31 — AI cost limits and prompt caching
+
+- `checkAiAccess`: an account with no `profiles` row was never counted, so it had unlimited AI. The row is now created and counted. A database error now blocks the request instead of using a fallback that a burst could slip past.
+- Pro is limited to 50 AI requests a day (was unlimited) so one account can't run up the Claude bill. Pricing text on the homepage and billing page says so. Free stays at 15 a month.
+- Text sent to Claude is now capped: meal descriptions 1,000 characters, brand and product 120, grocery chat the last 12 messages of 1,000 characters and 100 list items. There was no cap before.
+- `analyze-food` marks its tools and system prompt with `cache_control` (5 minutes). It only saves money when requests come close together; Redis still answers repeated descriptions for free.
 
 ### 2026-12-31 — Only everyday USDA foods lead the search
 

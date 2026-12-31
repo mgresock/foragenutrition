@@ -14,7 +14,7 @@ const FEATURES_FREE = [
 ];
 
 const FEATURES_PRO = [
-  "Unlimited AI requests",
+  "Up to 50 AI requests / day",
   "AI photo food analysis",
   "AI grocery list builder",
   "AI restaurant picks",
@@ -85,7 +85,7 @@ export function BillingContent({ tier, aiUsed, eligible, linked }: BillingConten
               <p className="text-text-muted text-xs">{aiRemaining} of 15 AI requests remaining this month</p>
             )}
             {tier === "pro" && (
-              <p className="text-text-muted text-xs">Unlimited AI · all features unlocked</p>
+              <p className="text-text-muted text-xs">Up to 50 AI requests a day · all features unlocked</p>
             )}
           </div>
         </div>
