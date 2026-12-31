@@ -126,7 +126,7 @@ Key policies:
 
 ### API Routes
 ```
-POST /api/analyze-food          Food analysis → macros + vitamins (Haiku)
+POST /api/analyze-food          Food analysis → macros + vitamins (Haiku + web search for text, Sonnet for photos)
 POST /api/grocery-ai            Claude grocery list + chat (Haiku)
 POST /api/scan-receipt          Receipt vision parse (Sonnet 5.6) — Pro only; JPEG/PNG/WebP/GIF, 10 MB max
 POST /api/send-welcome          Welcome email via Resend
@@ -172,14 +172,14 @@ Each settings page splits into two files:
 **Rule:** Initial reads → server-side. Write/save operations → client-side Supabase (user-triggered, acceptable). Never trust client-supplied profile/goals/weight data in AI routes — always fetch from DB server-side.
 
 ## AI Configuration
-- **Text / structured features** (analyze-food describe+brand, grocery, restaurant, insights, daily-suggestions): `claude-haiku-5-5`, set as `FAST_MODEL` in `src/lib/ai.ts`. $0.10 / $0.50 per million input/output tokens (prompts up to 100K), vs $1 / $5 for Haiku 4.5
+- **Text / structured features** (Describe/Brand food estimates, grocery, restaurant, insights, daily-suggestions): `claude-haiku-5-5`, set as `FAST_MODEL` in `src/lib/ai.ts`. $0.10 / $0.50 per million input/output tokens (prompts up to 100K), vs $1 / $5 for Haiku 4.5
   - It can start a reply with a thinking block: read text with `replyText()`, never `content[0]`
   - Thinking counts toward `max_tokens` and is controlled with `effort()`. Forced tool calls skip thinking. For structured output always force a tool: free-form JSON at medium effort ran out of tokens
   - `temperature`/`top_p`/`top_k`, `budget_tokens` and assistant prefill return a 400
   - Bump the `food:*` / `recipe:*` cache key versions when changing the model, or old answers are served for 30 days
-- **Vision features** (analyze-food image mode, scan-receipt): `claude-sonnet-5-6`, set as `VISION_MODEL`. $2 / $10 per million tokens, vs $5 / $25 for Opus 4.8. It always thinks and **rejects forced `tool_choice`** (400): use `auto`, check for the call, retry once
+- **Vision** (photo mode of analyze-food, scan-receipt): `claude-sonnet-5-6`, set as `VISION_MODEL`. $2 / $10 per million tokens, vs $5 / $25 for Opus 4.8. It always thinks and **rejects forced `tool_choice`** (400): use `auto`, check for the call, retry once
 - **Do NOT use `temperature: 0`** — can cause API errors; use `tool_use` for consistency instead
-- **Always use tool_use** for structured data: forced (`{ type: "tool", name: "..." }`) on `FAST_MODEL`, `auto` on `VISION_MODEL`
+- **Always use tool_use** for structured data: forced (`{ type: "tool", name: "..." }`) on `FAST_MODEL`, `auto` on `VISION_MODEL`. Exception: Describe/Brand (`src/lib/estimate.ts`) uses `auto` so the model can search the web first
 - Food analysis returns: `{ name, calories, protein, carbs, fat, fiber, sugar, saturated_fat, sodium, protein_quality, carb_type, confidence, notes, vitamin_c_mg, vitamin_d_mcg, vitamin_b12_mcg, calcium_mg, iron_mg, potassium_mg, magnesium_mg }`
 
 ## Security Architecture
@@ -276,7 +276,7 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - **Meal builder extras**: reorder parts (▲▼ `moveComponent`), **Save as reusable template** → `meal_templates` table; templates load back into the builder. `/api/analyze-food` now itemizes (per-component) and grounds totals as the item sum; the breakdown rides in `nutrition_meta.components`.
 
 ## AI Estimator Accuracy
-- `analyze-food` (photo Sonnet 5.6, describe/brand Haiku) requires an `items[]` breakdown (name, portion, macros) and the route recomputes totals as the SUM of items (`groundFromItems`) — far more accurate than a holistic guess. Photo prompt uses visual scale cues; cache keys are `food:desc:v4` / `food:brand:v4`. Do NOT use `temperature: 0`.
+- `analyze-food` (Sonnet 5.6 for photos; Haiku 5.5 for describe and brand, in `src/lib/estimate.ts`) requires an `items[]` breakdown (name, portion, macros) and the route recomputes totals as the SUM of items (`groundFromItems`) — far more accurate than a holistic guess. Photo prompt uses visual scale cues; cache keys are `food:desc:v5` / `food:brand:v5`. Do NOT use `temperature: 0`.
 
 ## Dashboard Features
 - **DailyFact**: `useState(FUN_FACTS[0])` + `useEffect` randomize — do NOT use `Math.random()` in useState initializer (causes SSR hydration mismatch)
@@ -361,6 +361,16 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2026-12-31 — More accurate Describe and Brand estimates everywhere
+
+- `src/lib/restaurants.ts` (was `chipotle.ts`): published numbers for 10 chains (Chipotle, McDonald's, Chick-fil-A, Taco Bell, Wendy's, Popeyes, Raising Cane's, Panda Express, In-N-Out, Starbucks). The AI picks the item and count, the server fills in the numbers. Items the sources disagreed on were left out. To add a chain or item, add a row; a unit test checks calories fit the macros.
+- New `src/lib/estimate.ts` (prompt, tool and call for Describe and Brand). They stay on Haiku 5.5, low effort, and can now use Claude's web search (max 2) for restaurants and packaged brands that aren't in the table. If the lookup fails or takes over 34 s, it answers once without searching and that answer is cached for 1 day instead of 30.
+- When a search finds the whole menu item, its published total is used as one entry. Rebuilding it from ingredients gave a different answer each time (a Five Guys burger came out at 907 to 1,060). Saved menu items never need a search.
+- Measured with the real AI on a preview, 14 meals with published or standard numbers. Haiku: home meals 2-3% off on average (worst 8%), 0.1-0.2 cents, or about 1.2 cents with a lookup. Sonnet 5.6: home meals under 1% off, 1-3 cents, or 4-9 with a lookup. Haiku with more thinking was no better. Change `DEFAULT_ESTIMATE` to switch.
+- Limits: published sources can disagree (Five Guys lists 1,060 in some, 920 in others), and vague descriptions ("toast w butter") still vary with the assumed portion. Answers take 6-18 s.
+- Each ingredient shows where its numbers came from (`nutrition_meta.components[].from`: a chain name or "web"; unset = AI estimate). Cache keys are now `v5`.
+- No shared per-restaurant cache is learned from answers: users' text influences them, so one person could feed wrong numbers to everyone.
 
 ### 2026-12-31 — Chipotle meals use published servings
 

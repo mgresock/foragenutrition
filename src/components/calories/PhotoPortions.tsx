@@ -23,7 +23,7 @@ export function PhotoPortions({ parts, adjusted, grams, disabled, learns, onChan
             <li key={i} className="flex items-center gap-2 bg-surface border border-border rounded-xl px-3 py-2">
               <div className="flex-1 min-w-0">
                 <p className={`text-sm leading-tight break-words ${now ? "text-text-primary" : "text-text-muted line-through"}`}>{part.name}</p>
-                <p className="text-text-muted text-xs num">{now ? `${now.calories} kcal` : "Not counted"}{part.amount ? ` · ${part.published ? "Chipotle" : "AI guess"} ${part.amount}` : ""}</p>
+                <p className="text-text-muted text-xs num">{now ? `${now.calories} kcal` : "Not counted"}{part.amount ? ` · ${part.from === "web" ? "Looked up:" : part.from ?? "AI guess"} ${part.amount}` : ""}</p>
               </div>
               {part.grams ? (
                 <label className="flex items-center gap-1 text-text-muted text-xs">
