@@ -9,6 +9,9 @@ import { createClient } from "@/lib/supabase/client";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
 import { Icon } from "@/components/ui/Icon";
 import { fetchNearbyStores, type NearbyStore } from "@/lib/overpass";
+import { newItems, type SavedContent } from "@/lib/saved-lists";
+import { useSavedLists } from "@/components/grocery/useSavedLists";
+import { SaveList, SavedListsPanel } from "@/components/grocery/SavedLists";
 
 interface GroceryItem {
   id: string;
@@ -83,6 +86,9 @@ function storeColor(name: string): string {
 
 export default function GroceryPage() {
   const [supabase] = useState(createClient);
+  const saved = useSavedLists(supabase);
+  const [view, setView] = useState<"current" | "saved">("current");
+  const [notice, setNotice] = useState("");
   const [saveError,setSaveError] = useState("");
   const [retry,setRetry] = useState<{items:GroceryItem[],plan:MealDay[],cap?:number}|null>(null);
   const [listId, setListId] = useState<string | null>(null);
@@ -298,6 +304,23 @@ export default function GroceryPage() {
     } finally {setGenerating(false);}
   }
 
+  // Put a saved list on the current one. Ticks start empty.
+  const openSaved = async (content: SavedContent, mode: "replace" | "add", name: string) => {
+    setNotice("");
+    if (loadFailed || loadingList || generating) return setSaveError("Your current list isn’t ready. Refresh and retry.");
+    const extra = mode === "add" ? newItems(list, content.items) : content.items;
+    const skipped = content.items.length - extra.length;
+    if (mode === "add" && list.length + extra.length > 500) return setSaveError("That would go over 500 items.");
+    if (extra.length) {
+      const rows: GroceryItem[] = extra.map((i, n) => ({ ...i, id: `saved-${n}`, checked: false }));
+      const ok = await save(mode === "add" ? [...list, ...rows] : rows, mode === "add" && mealPlan.length ? mealPlan : content.meal_plan as MealDay[]);
+      if (!ok) return;
+    }
+    setFilter("All"); setQuery(""); setView("current");
+    setNotice(mode === "replace" ? `Now using “${name}”.`
+      : `Added ${extra.length} item${extra.length === 1 ? "" : "s"} from “${name}”.${skipped ? ` ${skipped} already on your list.` : ""}`);
+  };
+
   const copyList = () => {
     const categories = ["Protein", "Carbs", "Produce", "Dairy", "Fats", "Other"];
     const lines = [`GROCERY LIST — ${totalCost.toFixed(2)} estimated${unpriced ? " (excludes unpriced items)" : ""}\n`];
@@ -444,6 +467,16 @@ export default function GroceryPage() {
   return (
     <div className="groceries max-w-5xl">
       <h1>Groceries</h1>
+      <div className="list-tabs" role="group" aria-label="Grocery lists">
+        <button aria-pressed={view==="current"} onClick={()=>setView("current")}>Current list</button>
+        <button aria-pressed={view==="saved"} onClick={()=>{setView("saved");setNotice("");}}>Saved lists{saved.lists.length>0 && ` (${saved.lists.length})`}</button>
+      </div>
+      {notice && <p role="status" className="text-sm text-text-secondary mb-4">{notice}</p>}
+      {view==="saved" && <>
+        {saveError && <p role="alert" className="text-sm text-red-400 mb-3">{saveError}</p>}
+        <SavedListsPanel saved={saved} currentCount={list.length} busy={generating || loadingList || recipeImporting} onUse={openSaved}/>
+      </>}
+      <div hidden={view!=="current"}>
       {list.length>0 && <button className="edit-budget" aria-expanded={editing} aria-controls="budget-editor"
         onClick={()=>setEditing(v=>!v)} disabled={generating}>
         {editing ? "Close list settings" : "Edit budget & preferences"} <ChevronDown size={17}/>
@@ -713,6 +746,7 @@ export default function GroceryPage() {
               {unpriced>0 && <p>{unpriced} unpriced item{unpriced===1?"":"s"} excluded.</p>}
               {Object.entries(byStore).map(([store,cost])=><p key={store} className="cost-row">{store}<span>{usd(Math.round(cost*100))}</span></p>)}
             </section>
+            <SaveList saved={saved} items={list} mealPlan={mealPlan} disabled={generating || recipeImporting} onView={()=>setView("saved")}/>
             {checkedCount > 0 && (
               <div className="flex items-center gap-3 px-4 py-2.5 bg-lime/5 border border-lime/20 rounded-xl">
                 <div className="flex-1 h-1.5 bg-surface rounded-full overflow-hidden">
@@ -837,6 +871,7 @@ export default function GroceryPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

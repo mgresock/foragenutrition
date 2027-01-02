@@ -1,5 +1,6 @@
 "use client";
 import {clearInsights} from "@/lib/insight-cache";
+import {clearSaved} from "@/lib/saved-lists";
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -22,6 +23,7 @@ export default function SettingsPage() {
   const handleSignOut = async () => {
     clearInsights();
     await supabase.auth.signOut();
+    clearSaved();
     router.push("/");
   };
 
