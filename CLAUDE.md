@@ -364,6 +364,10 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
 
+### 2027-01-02 — Meal builder test cleans up after itself
+
+- `e2e/meal-builder.spec.ts` closed the page before its delete finished, so a test meal was sometimes left in the test account and the next run that day failed. It now waits for the delete, and passes even when other meals are already logged. No app change.
+
 ### 2027-01-02 — Leaked password check
 
 - Sign-up and password reset refuse passwords found in Have I Been Pwned and need 8 characters (was 6). New `src/lib/password.ts`, used by `AuthForm.tsx` and `auth/update-password`.

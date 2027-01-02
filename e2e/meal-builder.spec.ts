@@ -24,10 +24,12 @@ test("build a multi-part meal, save it, and reopen the breakdown", async ({ page
 
   await page.getByRole("button", { name: /Build/ }).click();
 
-  // Add two parts manually (no AI needed).
+  // Add two parts manually (no AI needed). The rice varies so the total can't
+  // match a meal an earlier run left behind.
+  const rice = 150 + (Date.now() % 100);
   const parts = [
     { amount: "200g", name: "Grilled chicken breast", cals: "330", protein: "62", carbs: "0", fat: "7" },
-    { amount: "1 cup", name: "White rice", cals: "205", protein: "4", carbs: "45", fat: "0" },
+    { amount: "1 cup", name: "White rice", cals: String(rice), protein: "4", carbs: "45", fat: "0" },
   ];
 
   for (const p of parts) {
@@ -41,8 +43,8 @@ test("build a multi-part meal, save it, and reopen the breakdown", async ({ page
     await page.getByRole("button", { name: "+ Add part to meal" }).click();
   }
 
-  // Live total should reflect the sum (330 + 205 = 535 kcal).
-  await expect(page.getByText("535", { exact: true })).toBeVisible();
+  // Live total should reflect the sum (330 + rice).
+  await expect(page.getByText((330 + rice).toLocaleString(), { exact: true })).toBeVisible();
 
   const mealName = `E2E Test Meal ${Date.now()}`;
   await page.getByPlaceholder("e.g. Post-Workout Bowl").fill(mealName);
@@ -53,6 +55,10 @@ test("build a multi-part meal, save it, and reopen the breakdown", async ({ page
 
   // Reopen it and confirm the saved parts are shown.
   await page.getByText(mealName).click();
+  // With other meals at this time of day, the app lists them all first.
+  const inList = page.getByRole("button", { name: new RegExp(`^${mealName}`) });
+  await expect(inList.or(page.getByText(/Meal Parts/))).toBeVisible();
+  if (await inList.isVisible()) await inList.click();
   await expect(page.getByText(/Meal Parts/)).toBeVisible();
   await expect(page.getByText("Grilled chicken breast")).toBeVisible();
   await expect(page.getByText("White rice")).toBeVisible();
@@ -68,6 +74,8 @@ test("build a multi-part meal, save it, and reopen the breakdown", async ({ page
 
   // Clean up so repeated runs don't pile up test data (modal is still open on it).
   await page.getByRole("button", { name: "Remove from Log" }).click();
+  // Wait for the delete to finish; closing the page early left the meal behind.
+  await expect(page.getByText(`Removed ${renamed}`)).toBeVisible();
 });
 
 test("food search tab + backdated-logging controls render", async ({ page }) => {
