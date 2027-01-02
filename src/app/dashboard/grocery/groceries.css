@@ -34,3 +34,7 @@
 .edit-budget{display:flex;justify-content:space-between;align-items:center;width:100%;padding:16px 2px;border-block:1px solid var(--stroke);font-size:14px;text-align:left;color:var(--fern)}
 .edit-budget[aria-expanded=true]{border-bottom:0}
 .edit-budget[aria-expanded=true] svg{transform:rotate(180deg)}
+.list-tabs{display:flex;gap:6px;margin-bottom:22px;background:var(--surface);border:1px solid var(--stroke);border-radius:13px;padding:4px;max-width:420px}
+.list-tabs button{flex:1;padding:10px 12px;border-radius:10px;font-size:14px;color:var(--muted);white-space:nowrap}
+.list-tabs button:hover{color:var(--ink)}
+.list-tabs button[aria-pressed=true]{background:#192117;color:var(--fern)}

@@ -312,6 +312,8 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - Store finder **does NOT auto-load** — user must press search button (prevents runaway API costs)
 - Manual store input always visible — `addManualStore(name)` adds to both `manualStores` and `selectedStores`
 - Manual stores shown as chips with 📍 icon and ✕ remove button
+- The newest `grocery_lists` row is the current list. Named copies live in `saved_grocery_lists` (one row each, items as jsonb); never store them in `grocery_lists`
+- Saved lists cache (`src/lib/saved-lists.ts`, `src/components/grocery/useSavedLists.ts`): localStorage per user ID. The overview is shown at once and re-checked on every visit, tab focus and change. Contents download once per `updated_at`, which only the database trigger sets. Don't put these in Upstash: they're private and change often
 
 ## PWA
 - `public/manifest.webmanifest` — icons point to `/api/icon/192` and `/api/icon/512`
@@ -361,6 +363,14 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2027-01-02 — Saved grocery lists
+
+- Groceries has two tabs, Current list and Saved lists. "Save this list" keeps a named copy (items, prices and meal plan, without ticks). A saved list can replace the current list or be added to it (items with the same name and quantity are skipped), renamed or deleted. Same name = replace. Limit 50 per user.
+- ⚠️ Run `db/saved-grocery-lists.sql` in Supabase BEFORE deploying: the tab and the account export need the new table. Owner-only RLS; column grants stop the browser setting the owner, totals or version. Tested on Postgres 16.
+- Caching: see Grocery Feature. Older answers can't overwrite newer changes, lists deleted or edited on another device are picked up on the next check, another account's cache is removed, and signing out clears it. With no connection, overviews and lists already opened on the device still show on a page that is open.
+- The account export includes saved lists.
+- Tests: `e2e/saved-lists.spec.ts` (tables stubbed, so a test account's lists aren't touched).
 
 ### 2026-12-31 — More accurate Describe and Brand estimates everywhere
 

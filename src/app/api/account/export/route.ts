@@ -19,7 +19,7 @@ export async function GET() {
   out.profile = profile;
   const tables:Record<string,string> = {
     onboarding:"*", meal_logs:"*", water_logs:"*", supplements:"*", weight_logs:"*", foods:"*", meal_templates:"*",
-    receipts:"*,receipt_items(*)", grocery_lists:"*,grocery_items(*)", friendships:"*", group_members:"*",
+    receipts:"*,receipt_items(*)", grocery_lists:"*,grocery_items(*)", saved_grocery_lists:"*", friendships:"*", group_members:"*",
     nutrition_groups:"id,name,created_at", push_subscriptions:"id,created_at", whoop_connections:"id,created_at,updated_at",
   };
   for (const [table,cols] of Object.entries(tables)) {
