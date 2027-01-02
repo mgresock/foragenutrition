@@ -367,7 +367,7 @@ Add an entry here for every change, newest first: what changed, where, and why.
 ### 2027-01-02 — Saved grocery lists
 
 - Groceries has two tabs, Current list and Saved lists. "Save this list" keeps a named copy (items, prices and meal plan, without ticks). A saved list can replace the current list or be added to it (items with the same name and quantity are skipped), renamed or deleted. Same name = replace. Limit 50 per user.
-- ⚠️ Run `db/saved-grocery-lists.sql` in Supabase BEFORE deploying: the tab and the account export need the new table. Owner-only RLS; column grants stop the browser setting the owner, totals or version. Tested on Postgres 16.
+- `db/saved-grocery-lists.sql` is applied in production (2027-01-02). On a new environment run it BEFORE deploying: the tab and the account export need the table. Owner-only RLS; column grants stop the browser setting the owner, totals or version. Tested on Postgres 16.
 - Caching: see Grocery Feature. Older answers can't overwrite newer changes, lists deleted or edited on another device are picked up on the next check, another account's cache is removed, and signing out clears it. With no connection, overviews and lists already opened on the device still show on a page that is open.
 - The account export includes saved lists.
 - Tests: `e2e/saved-lists.spec.ts` (tables stubbed, so a test account's lists aren't touched).
