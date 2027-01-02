@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { MIN_PASSWORD, newPasswordProblem } from "@/lib/password";
 import { createClient } from "@/lib/supabase/client";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
 
@@ -19,7 +20,7 @@ function friendlyError(msg: string): string {
   if (m.includes("email not confirmed"))
     return "Please confirm your email first — check your inbox for a confirmation link.";
   if (m.includes("password should be at least") || m.includes("password must be at least"))
-    return "Password must be at least 6 characters.";
+    return `Password must be at least ${MIN_PASSWORD} characters.`;
   if (m.includes("unable to validate email address"))
     return "That doesn't look like a valid email address.";
   if (m.includes("signup is disabled"))
@@ -90,10 +91,6 @@ export function AuthForm({ mode }: AuthFormProps) {
     setError("");
 
     // Client-side checks before hitting the API
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
-      return;
-    }
     if (mode === "signup" && password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -102,6 +99,13 @@ export function AuthForm({ mode }: AuthFormProps) {
     setLoading(true);
 
     if (mode === "signup") {
+      const problem = await newPasswordProblem(password);
+      if (problem) {
+        setError(problem);
+        setLoading(false);
+        return;
+      }
+
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -278,7 +282,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               onChange={(e) => { setPassword(e.target.value); setError(""); }}
               required
               placeholder="••••••••"
-              minLength={6}
+              minLength={mode === "signup" ? MIN_PASSWORD : undefined}
               className="w-full bg-surface border border-border rounded-xl px-4 py-3 pr-11 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50 focus:shadow-lime-sm transition-all"
             />
             <button type="button" tabIndex={-1} onClick={() => setShowPassword((v) => !v)}
@@ -299,7 +303,7 @@ export function AuthForm({ mode }: AuthFormProps) {
                 onChange={(e) => { setConfirmPassword(e.target.value); setError(""); }}
                 required
                 placeholder="••••••••"
-                minLength={6}
+                minLength={MIN_PASSWORD}
                 className={`w-full bg-surface border rounded-xl px-4 py-3 pr-11 text-text-primary placeholder-text-muted text-sm focus:outline-none transition-all ${
                   confirmPassword && confirmPassword !== password
                     ? "border-red-500/50 focus:border-red-500"

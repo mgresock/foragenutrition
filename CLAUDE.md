@@ -246,7 +246,7 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 - Sign up / sign in handled in `src/components/auth/AuthForm.tsx`
 - `friendlyError(msg)` function maps raw Supabase errors to human-readable text
 - Password visibility toggle (eye icon SVG) for password + confirm fields
-- Client-side validation: password >= 6 chars, passwords match on sign-up
+- New passwords (sign-up and reset) go through `newPasswordProblem` in `src/lib/password.ts`: 8+ characters and not in Have I Been Pwned. Sign-in has no length rule, so older 6-character passwords still work
 - **Forgot password flow**:
   1. User clicks "Forgot password?" → UI shows email input
   2. Client POSTs to `/api/forgot-password`
@@ -363,6 +363,13 @@ Always use `process.env.NEXT_PUBLIC_SITE_URL` — never `req.headers.get("origin
 
 ## Change Log
 Add an entry here for every change, newest first: what changed, where, and why.
+
+### 2027-01-02 — Leaked password check
+
+- Sign-up and password reset refuse passwords found in Have I Been Pwned and need 8 characters (was 6). New `src/lib/password.ts`, used by `AuthForm.tsx` and `auth/update-password`.
+- Only the first 5 characters of the password's SHA-1 hash are sent. If the lookup fails or takes over 4 s, the sign-up continues.
+- It runs in the browser, so someone could skip it for their own account. Supabase's built-in version needs the Pro plan (the project is on free), so its security advisor still shows the warning. If you upgrade, turn that on and remove this check.
+- Tests: `e2e/password.spec.ts` (lookup stubbed).
 
 ### 2027-01-02 — Saved grocery lists
 
@@ -527,7 +534,7 @@ Reworked the homepage around a food photograph with interactive ingredients and 
 - `e2e/auth.spec.ts` covers auth-page render, sign-up toggle, and password-mismatch validation (no credentials needed). A real-login test runs only when `E2E_TEST_EMAIL` + `E2E_TEST_PASSWORD` are set (dedicated confirmed test account — never a real user), otherwise skips.
 - Adding Playwright does NOT affect the Next.js build/runtime — `e2e/` and the config are test-only.
 - `e2e/meal-builder.spec.ts` (gated) covers: build→save→reopen→edit, Search/backdating render, Macro Calc render. Helper `scripts/run-e2e-temp-user.mjs` creates a confirmed throwaway user via service role, runs the suite with creds, then deletes it.
-- **Without the service role key** (e.g. a cloud session): live Supabase requires email confirmation, so either sign up with an address whose inbox you can read, or add a user in the Supabase dashboard with Auto Confirm ticked. Delete the account afterwards.
+- **Without the service role key** (e.g. a cloud session): live Supabase requires email confirmation, so either sign up with an address whose inbox you can read, or add a user in the Supabase dashboard with Auto Confirm ticked. Keep the one permanent test account; don't delete it.
 - **GOTCHA: clean `.next` before running E2E if you just ran `next build`.** The production `.next` collides with the `next dev` the test harness starts → the authed login tests time out (looks like a regression, isn't). `rm -rf .next` first. Also kill stray `node` dev servers (`reuseExistingServer` reuses a hung one on :3000).
 - **Cold-compile timeouts ≠ regressions.** With a clean `.next`, parallel workers each cold-compile a heavy route on first hit; before the timeout bump this exceeded 30s and failed the calories/macros specs intermittently. `playwright.config.ts` now sets `timeout: 60_000` + `navigationTimeout: 60_000`. If a heavy spec still flakes, warm the route first (`curl` it against a running `npm run dev`) — a single `goto` always works; only the 7-way cold stampede is slow.
 

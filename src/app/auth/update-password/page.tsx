@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { MIN_PASSWORD, newPasswordProblem } from "@/lib/password";
 import { ForageLogo } from "@/components/brand/ForageLogo";
 import { ForageSpinner } from "@/components/ui/ForageSpinner";
 
@@ -20,6 +21,9 @@ export default function UpdatePasswordPage() {
     if (password !== confirm) { setError("Passwords do not match."); return; }
     setLoading(true);
     setError("");
+
+    const problem = await newPasswordProblem(password);
+    if (problem) { setError(problem); setLoading(false); return; }
 
     const { error } = await supabase.auth.updateUser({ password });
     if (error) { setError(error.message); setLoading(false); return; }
@@ -58,7 +62,7 @@ export default function UpdatePasswordPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={MIN_PASSWORD}
                   placeholder="••••••••"
                   className="w-full bg-surface border border-border rounded-xl px-4 py-3 text-text-primary placeholder-text-muted text-sm focus:outline-none focus:border-lime/50 transition-all"
                 />
@@ -71,7 +75,7 @@ export default function UpdatePasswordPage() {
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={MIN_PASSWORD}
                   placeholder="••••••••"
                   className={`w-full bg-surface border rounded-xl px-4 py-3 text-text-primary placeholder-text-muted text-sm focus:outline-none transition-all ${
                     confirm && confirm !== password ? "border-red-500/50" : "border-border focus:border-lime/50"
